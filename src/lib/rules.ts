@@ -74,7 +74,7 @@ export function isCareStaff(staff: Staff) {
  * ある職員が、その日の各時間帯（slot）に施設にいるかどうか。
  * 前日の夜勤が翌朝まで続く分も含める。
  */
-function presentAt(cells: ScheduleCells, staffId: string, day: number, minute: number): boolean {
+export function presentAt(cells: ScheduleCells, staffId: string, day: number, minute: number): boolean {
   const today = cells[staffId]?.[day];
   if (today) {
     const t = shiftTypes[today];

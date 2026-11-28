@@ -113,6 +113,32 @@ def test_conflicts_include_fixed_cells():
     assert [(c["kind"], c["staffId"], c["day"]) for c in result["conflicts"]] == [("fixed", "s04", 8)]
 
 
+def shortage(data, cells):
+    """必要人数に足りない量（0.1人・30分単位の合計）"""
+    st = data["settings"]
+    slots = list(range(st["dayStart"], st["dayEnd"], st["slotMinutes"]))
+    total = 0
+    for unit_id, table in data["demand"].items():
+        members = [s["id"] for s in data["staff"] if s["unitId"] == unit_id and s["role"] == "介護職員"]
+        for d in range(1, data["days"] + 1):
+            for j, minute in enumerate(slots):
+                count = sum(present(cells, i, d, minute) for i in members)
+                total += max(0, table[d - 1][j] - 10 * count)
+    return total
+
+
+def test_demand_reduces_understaffed_time():
+    without = copy.deepcopy(DEMO)
+    without.pop("demand")
+    base = solve(parse_problem(without), time_limit=6)
+    tuned = solve(parse_problem(DEMO), time_limit=6)
+    assert tuned["status"] == "ok"
+    assert_hard_rules(DEMO, tuned["cells"])
+    # 必要人数を渡すと、足りない時間が減る
+    assert shortage(DEMO, tuned["cells"]) < shortage(DEMO, base["cells"])
+    assert tuned["shortage"] * 10 == pytest.approx(shortage(DEMO, tuned["cells"]))
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -122,6 +148,9 @@ def test_conflicts_include_fixed_cells():
         lambda d: d.update(fixed={"s01": {"1": "holiday"}}),
         lambda d: d.update(fixed={"s01": {"32": "off"}}),
         lambda d: d["shifts"].pop("night"),
+        lambda d: d["demand"].update(u1=[[1]] * d["days"]),
+        lambda d: d["demand"].update(nowhere=d["demand"]["u1"]),
+        lambda d: d["demand"]["u1"][0].__setitem__(0, -1),
     ],
 )
 def test_invalid_input_is_rejected(change):
