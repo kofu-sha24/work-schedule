@@ -59,6 +59,11 @@ as $$
   select exists (select 1 from public.admins where user_id = auth.uid());
 $$;
 
+-- 表への権限。ログインした人には読む権限だけを渡し、実際に読める行は下の RLS で絞る。
+-- （新しい Supabase のプロジェクトでは、表の権限が自動では付かないため明示する）
+grant select on public.units, public.staff, public.shift_requests, public.admins to authenticated;
+revoke all on public.units, public.staff, public.shift_requests, public.admins from anon;
+
 -- 行レベルセキュリティ（RLS）: 許可したものだけ読める
 alter table public.units enable row level security;
 alter table public.staff enable row level security;
