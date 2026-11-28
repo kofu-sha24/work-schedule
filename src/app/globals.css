@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f6f7f9;
+  --foreground: #1c2430;
+  --surface: #ffffff;
+  --line: #dde2e8;
+  --muted: #5f6b7a;
+  --accent: #2f6fb3;
+  --off: #d9ecff;
+  --off-ink: #1f5c99;
+  --ng: #ffe1e1;
+  --ng-ink: #a32c2c;
+  --night: #ece4ff;
+  --night-ink: #5a3ea8;
+  --ok: #e3f5e8;
+  --ok-ink: #22703a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #12161c;
+    --foreground: #e6e9ee;
+    --surface: #1b2129;
+    --line: #2e3742;
+    --muted: #9aa6b4;
+    --accent: #6fa8e6;
+    --off: #1d3550;
+    --off-ink: #a9d1ff;
+    --ng: #4a2424;
+    --ng-ink: #ffb3b3;
+    --night: #33295a;
+    --night-ink: #cfc0ff;
+    --ok: #1e3a27;
+    --ok-ink: #9be0b0;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-off: var(--off);
+  --color-off-ink: var(--off-ink);
+  --color-ng: var(--ng);
+  --color-ng-ink: var(--ng-ink);
+  --color-night: var(--night);
+  --color-night-ink: var(--night-ink);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}

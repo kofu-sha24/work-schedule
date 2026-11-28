@@ -1,0 +1,70 @@
+/** 雇用形態 */
+export type Employment = "常勤" | "非常勤";
+
+/** 資格。配置基準のチェックに使う */
+export type Qualification =
+  | "看護師"
+  | "准看護師"
+  | "介護福祉士"
+  | "実務者研修"
+  | "初任者研修"
+  | "無資格"
+  | "管理栄養士"
+  | "社会福祉士"
+  | "介護支援専門員"
+  | "理学療法士";
+
+/**
+ * 職種。
+ * 介護職員と看護職員は「入所者3人につき1人以上」の配置基準に数える。
+ * それ以外の職種は日勤が中心で、配置基準の人数には数えない。
+ */
+export type Role = "介護職員" | "看護職員" | "管理栄養士" | "生活相談員" | "介護支援専門員" | "機能訓練指導員";
+
+export interface Unit {
+  id: string;
+  name: string;
+  /** 入所者数 */
+  residents: number;
+}
+
+export interface Staff {
+  id: string;
+  name: string;
+  unitId: string;
+  role: Role;
+  employment: Employment;
+  qualification: Qualification;
+  /** ユニットリーダーかどうか（ユニットごとに常勤で1人） */
+  isUnitLeader: boolean;
+  /** 夜勤に入れるかどうか */
+  canNightShift: boolean;
+  /** 1か月の勤務日数の目安 */
+  targetDays: number;
+}
+
+export interface Facility {
+  name: string;
+  type: "ユニット型特養";
+  units: Unit[];
+  staff: Staff[];
+}
+
+/**
+ * 1日ごとの希望。
+ * - off: 希望休（できれば休みたい。自動作成ではなるべく守る）
+ * - unavailable: 勤務不可（必ず休み。自動作成では必ず守る）
+ * - noNight: 夜勤不可（日勤なら入れる）
+ */
+export type DayRequest = "off" | "unavailable" | "noNight";
+
+export interface ShiftRequest {
+  staffId: string;
+  /** 対象月（例: "2027-01"） */
+  period: string;
+  /** キーは日付（1〜31） */
+  days: Record<number, DayRequest>;
+  comment: string;
+  /** 提出日時（ISO文字列）。未提出の下書きは null */
+  submittedAt: string | null;
+}
