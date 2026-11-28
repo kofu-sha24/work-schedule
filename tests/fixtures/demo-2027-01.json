@@ -1,0 +1,496 @@
+{
+ "days": 31,
+ "weekdays": [
+  5,
+  6,
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  0
+ ],
+ "units": [
+  {
+   "id": "u1",
+   "name": "ひまわり"
+  },
+  {
+   "id": "u2",
+   "name": "さくら"
+  },
+  {
+   "id": "u3",
+   "name": "もみじ"
+  },
+  {
+   "id": "u4",
+   "name": "つばき"
+  }
+ ],
+ "staff": [
+  {
+   "id": "s01",
+   "name": "青木 美咲",
+   "unitId": "u1",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s02",
+   "name": "石井 大輔",
+   "unitId": "u1",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s03",
+   "name": "上田 さくら",
+   "unitId": "u1",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s25",
+   "name": "内田 涼",
+   "unitId": "u1",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s04",
+   "name": "江口 和子",
+   "unitId": "u1",
+   "role": "介護職員",
+   "employment": "非常勤",
+   "canNightShift": false,
+   "targetDays": 12
+  },
+  {
+   "id": "s05",
+   "name": "大西 健太",
+   "unitId": "u2",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s06",
+   "name": "加藤 由美",
+   "unitId": "u2",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s07",
+   "name": "木村 翔",
+   "unitId": "u2",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s26",
+   "name": "岡本 千尋",
+   "unitId": "u2",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s08",
+   "name": "久保 真理",
+   "unitId": "u2",
+   "role": "介護職員",
+   "employment": "非常勤",
+   "canNightShift": false,
+   "targetDays": 10
+  },
+  {
+   "id": "s09",
+   "name": "小林 直子",
+   "unitId": "u3",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s10",
+   "name": "佐藤 亮",
+   "unitId": "u3",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s11",
+   "name": "鈴木 彩",
+   "unitId": "u3",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s27",
+   "name": "清水 誠一",
+   "unitId": "u3",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s12",
+   "name": "田中 恵子",
+   "unitId": "u3",
+   "role": "介護職員",
+   "employment": "非常勤",
+   "canNightShift": true,
+   "targetDays": 14
+  },
+  {
+   "id": "s13",
+   "name": "中村 拓也",
+   "unitId": "u4",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s14",
+   "name": "西田 優花",
+   "unitId": "u4",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s15",
+   "name": "野口 誠",
+   "unitId": "u4",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s28",
+   "name": "高橋 舞",
+   "unitId": "u4",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s16",
+   "name": "橋本 明美",
+   "unitId": "u4",
+   "role": "介護職員",
+   "employment": "非常勤",
+   "canNightShift": false,
+   "targetDays": 12
+  },
+  {
+   "id": "s17",
+   "name": "林 紀子",
+   "unitId": "nurse",
+   "role": "看護職員",
+   "employment": "常勤",
+   "canNightShift": false,
+   "targetDays": 21
+  },
+  {
+   "id": "s18",
+   "name": "藤田 聡",
+   "unitId": "nurse",
+   "role": "看護職員",
+   "employment": "常勤",
+   "canNightShift": false,
+   "targetDays": 21
+  },
+  {
+   "id": "s19",
+   "name": "松本 陽子",
+   "unitId": "nurse",
+   "role": "看護職員",
+   "employment": "非常勤",
+   "canNightShift": false,
+   "targetDays": 12
+  },
+  {
+   "id": "s20",
+   "name": "山口 隆",
+   "unitId": "float",
+   "role": "介護職員",
+   "employment": "常勤",
+   "canNightShift": true,
+   "targetDays": 21
+  },
+  {
+   "id": "s21",
+   "name": "森 早苗",
+   "unitId": "other",
+   "role": "管理栄養士",
+   "employment": "常勤",
+   "canNightShift": false,
+   "targetDays": 21
+  },
+  {
+   "id": "s22",
+   "name": "吉田 浩二",
+   "unitId": "other",
+   "role": "生活相談員",
+   "employment": "常勤",
+   "canNightShift": false,
+   "targetDays": 21
+  },
+  {
+   "id": "s23",
+   "name": "渡辺 里美",
+   "unitId": "other",
+   "role": "介護支援専門員",
+   "employment": "常勤",
+   "canNightShift": false,
+   "targetDays": 21
+  },
+  {
+   "id": "s24",
+   "name": "和田 修",
+   "unitId": "other",
+   "role": "機能訓練指導員",
+   "employment": "非常勤",
+   "canNightShift": false,
+   "targetDays": 12
+  }
+ ],
+ "requests": {
+  "s01": {
+   "4": "off",
+   "5": "off",
+   "18": "off",
+   "20": "unavailable",
+   "22": "off"
+  },
+  "s02": {
+   "3": "unavailable",
+   "18": "off",
+   "30": "off"
+  },
+  "s03": {
+   "6": "off",
+   "7": "unavailable",
+   "13": "off",
+   "28": "off"
+  },
+  "s25": {
+   "1": "unavailable",
+   "7": "off",
+   "23": "off"
+  },
+  "s04": {
+   "5": "unavailable",
+   "8": "off",
+   "9": "off",
+   "15": "off",
+   "17": "off",
+   "19": "off",
+   "21": "off",
+   "25": "off"
+  },
+  "s06": {
+   "2": "off",
+   "7": "unavailable",
+   "19": "off",
+   "22": "unavailable",
+   "26": "off"
+  },
+  "s07": {
+   "17": "off",
+   "26": "unavailable"
+  },
+  "s08": {
+   "9": "off",
+   "11": "off",
+   "14": "off",
+   "21": "off",
+   "23": "off"
+  },
+  "s09": {
+   "1": "off",
+   "2": "off",
+   "15": "off",
+   "16": "unavailable",
+   "27": "off"
+  },
+  "s11": {
+   "14": "off",
+   "15": "off",
+   "17": "unavailable"
+  },
+  "s27": {
+   "7": "off",
+   "21": "off",
+   "23": "off",
+   "31": "off"
+  },
+  "s13": {
+   "4": "off",
+   "9": "off",
+   "20": "noNight",
+   "27": "unavailable"
+  },
+  "s14": {
+   "1": "off",
+   "6": "off",
+   "18": "off",
+   "24": "unavailable",
+   "25": "off"
+  },
+  "s28": {
+   "2": "off",
+   "4": "off",
+   "8": "off",
+   "9": "off",
+   "26": "unavailable"
+  },
+  "s16": {
+   "3": "unavailable",
+   "5": "off",
+   "6": "off",
+   "7": "off",
+   "11": "off",
+   "16": "off",
+   "22": "off",
+   "23": "off",
+   "31": "off"
+  },
+  "s18": {
+   "5": "unavailable",
+   "8": "off",
+   "13": "unavailable",
+   "24": "unavailable",
+   "26": "off"
+  },
+  "s19": {
+   "1": "unavailable",
+   "3": "off",
+   "5": "unavailable",
+   "9": "off",
+   "11": "unavailable",
+   "12": "off",
+   "19": "off",
+   "25": "unavailable",
+   "30": "off"
+  },
+  "s21": {
+   "1": "unavailable",
+   "6": "unavailable",
+   "7": "off",
+   "21": "off"
+  },
+  "s22": {
+   "2": "off",
+   "12": "off",
+   "16": "off",
+   "19": "off"
+  },
+  "s24": {
+   "3": "off",
+   "5": "off",
+   "8": "off",
+   "10": "unavailable",
+   "11": "off",
+   "16": "off",
+   "20": "off"
+  }
+ },
+ "fixed": {},
+ "shifts": {
+  "early": {
+   "start": 420,
+   "end": 960,
+   "symbol": "早",
+   "isWorkDay": true
+  },
+  "day": {
+   "start": 540,
+   "end": 1080,
+   "symbol": "日",
+   "isWorkDay": true
+  },
+  "late": {
+   "start": 660,
+   "end": 1200,
+   "symbol": "遅",
+   "isWorkDay": true
+  },
+  "night": {
+   "start": 960,
+   "end": 2040,
+   "symbol": "夜",
+   "isWorkDay": true
+  },
+  "after": {
+   "start": null,
+   "end": null,
+   "symbol": "明",
+   "isWorkDay": true
+  },
+  "off": {
+   "start": null,
+   "end": null,
+   "symbol": "休",
+   "isWorkDay": false
+  }
+ },
+ "settings": {
+  "dayStart": 420,
+  "dayEnd": 1200,
+  "slotMinutes": 30,
+  "nightMin": 2,
+  "maxConsecutive": 5,
+  "targetDaysTolerance": 2
+ }
+}

@@ -21,6 +21,7 @@
 | 希望提出（`/r/<専用URL>`） | 職員がスマホで、希望休・勤務不可・夜勤不可の日をカレンダーで入力して提出する。締切までは出し直せる |
 | 提出状況（`/admin`） | 管理者がログインし、提出率と締切、未提出者の一覧、催促文や専用URLのコピー、日ごとの休み希望の人数、職員ごとの提出内容を見る |
 | 勤務表（`/admin/schedule`） | 職員×日付の表に、勤務（早・日・遅・夜・明・休）を入れる。希望休などの印が出て、配置基準や希望に合わないマスを赤（必ず直す）・黄（なるべく直す）で示し、理由を一覧にする |
+| 自動作成（勤務表画面の「自動で作る」） | 手で入れて固定したマスを残し、残りを自動で埋める。赤のルールは必ず守り、黄のルールはなるべく守る。組めないときは、ぶつかっている条件（例: ある日のユニットの配置と、職員の勤務不可）を示す |
 
 職員はログインせず、一人ずつ違う推測できない専用URLから提出します。データは Supabase に保存し、職員は自分の希望だけを、管理者は全員分を扱えるように、データベース側で権限を分けています。
 
@@ -66,7 +67,7 @@ Supabase の接続先を設定していないときは「デモモード」で�
 
 1. **希望提出サイト**（完了。Supabase での保存と専用URLまで）
 2. **勤務表画面**（完了）: 月の勤務表を表で表示して手で直せる。配置基準を満たさないマスを色で示す
-3. 自動作成: ルールを満たす勤務表をボタン一つで作る。組めないときは、どの条件を緩めれば組めるかを示す（Python + OR-Tools を予定）
+3. **自動作成**（完了）: ルールを満たす勤務表をボタン一つで作る。組めないときは、ぶつかっている条件を示す（Python + OR-Tools）
 4. 手薄な時間帯の予測: 起床・食事・入浴などの介助の量から時間帯ごとの必要人数を出し、配置人数との差をヒートマップで示す
 5. 公平性の表示: 夜勤や土日の回数の偏りを職員ごとに示す
 
@@ -75,7 +76,8 @@ Supabase の接続先を設定していないときは「デモモード」で�
 - Next.js 15（App Router）/ React 19 / TypeScript
 - Tailwind CSS 4
 - Supabase（PostgreSQL、Auth、行レベルセキュリティ）
-- Vitest（ルールチェックの自動テスト）
+- Python 3 + OR-Tools（CP-SAT）: 自動作成。Vercel の Python 関数として動かす
+- Vitest / pytest（自動テスト）
 
 ## 動かし方
 
@@ -88,13 +90,26 @@ npm run dev
 
 ブラウザで http://localhost:3000 を開きます。管理者画面の「サンプルの提出データを入れる」を押すと、職員の約7割が提出済みの状態を試せます。勤務表の画面の「サンプルの勤務表を入れる」で、ルール違反が残った状態の勤務表を試せます。
 
+### 自動作成を手元で動かす
+
+自動作成は Python で動きます。`npm run dev` とは別のターミナルで、次を動かしてください。`/api/solve` への問い合わせが転送されます。
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 scripts/dev_solver.py
+```
+
+Vercel では `api/solve.py` がそのまま `/api/solve` として動くので、この手順はいりません。
+
 ### 自動テスト
 
 ```bash
-npm test
+npm test                     # 勤務表のルールチェック（src/lib/rules.ts）
+python3 -m pip install pytest
+python3 -m pytest tests      # 自動作成（api/_solver.py）
 ```
 
-勤務表のルールチェック（`src/lib/rules.ts`）をテストします。
+自動作成のテストは、デモ施設の入力（`tests/fixtures/demo-2027-01.json`）を使います。デモのデータを変えたときは `npx tsx scripts/export-demo-problem.ts > tests/fixtures/demo-2027-01.json` で作り直してください。
 
 ### Supabase につなぐ
 
@@ -113,6 +128,13 @@ npm test
 ## ディレクトリ構成
 
 ```
+api/
+  solve.py             自動作成の API（Vercel の Python 関数）
+  _solver.py           自動作成の中身（OR-Tools）
+scripts/
+  dev_solver.py        手元で自動作成の API を動かす
+  export-demo-problem.ts  テスト用の入力を作る
+tests/                 自動作成のテスト（pytest）
 src/
   app/                 画面（トップ・希望提出・管理者）
   components/          希望入力フォーム、提出状況ダッシュボード、勤務表、管理者の入り口
@@ -124,6 +146,7 @@ src/
     sample-schedule.ts デモ用の勤務表
     schedule-store.ts  勤務表の保存
     shifts.ts          勤務の種類
+    solve-client.ts    自動作成の API とのやりとり
     storage.ts         デモモードの保存（localStorage）
     supabase.ts        Supabase の接続設定
     types.ts           型定義

@@ -10,13 +10,36 @@ import { buildSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule"
 import { loadSchedule, saveSchedule } from "@/lib/schedule-store";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "@/lib/shifts";
 import { errorMessage } from "@/lib/remote";
+import { requestAutoSchedule, type SolveResult } from "@/lib/solve-client";
 
-type Tool = ShiftCode | "clear";
+type Tool = ShiftCode | "clear" | "lock";
+type Locks = Record<string, Record<number, true>>;
+
+const LOCK_KEY_PREFIX = "work-schedule:locks:";
+
+/** 固定したマスはこのブラウザに覚えておく（勤務表そのものとは別） */
+function loadLocks(period: string): Locks {
+  try {
+    const raw = window.localStorage.getItem(LOCK_KEY_PREFIX + period);
+    return raw ? (JSON.parse(raw) as Locks) : {};
+  } catch {
+    return {};
+  }
+}
+
+function storeLocks(period: string, locks: Locks) {
+  try {
+    window.localStorage.setItem(LOCK_KEY_PREFIX + period, JSON.stringify(locks));
+  } catch {
+    // 保存できなくても画面はそのまま使える
+  }
+}
 
 /**
  * 勤務表の画面。
  * 上のパレットで勤務を選び、マスを押して入れていく。
  * 入れるたびにルールをチェックし、違反のあるマスを赤（必ず守る）・黄（なるべく守る）で示す。
+ * 「自動で作る」を押すと、固定したマスを残して残りを自動作成（api/solve.py）で埋める。
  */
 export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
   const { period, staff, units, requests, mode } = ctx;
@@ -29,6 +52,15 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
   const [message, setMessage] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("day");
   const [onlyErrors, setOnlyErrors] = useState(false);
+  const [locks, setLocksState] = useState<Locks>({});
+  const [solving, setSolving] = useState(false);
+  const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
+  const [undo, setUndo] = useState<ScheduleCells | null>(null);
+
+  function setLocks(next: Locks) {
+    setLocksState(next);
+    storeLocks(period.key, next);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -37,6 +69,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
       .then((s) => {
         if (cancelled) return;
         setCells(s.cells);
+        setLocksState(loadLocks(period.key));
         setSavedAt(s.updatedAt);
         setDirty(false);
         setStatus("ready");
@@ -108,14 +141,57 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
 
   function applyTool(staffId: string, day: number) {
     const row = { ...(cells[staffId] ?? {}) };
+    const lockRow = { ...(locks[staffId] ?? {}) };
+    if (tool === "lock") {
+      // 固定の切り替え。空いたマスは固定できない
+      if (lockRow[day]) delete lockRow[day];
+      else if (row[day]) lockRow[day] = true;
+      setLocks({ ...locks, [staffId]: lockRow });
+      return;
+    }
     if (tool === "clear") {
       delete row[day];
+      delete lockRow[day];
     } else {
+      // 手で入れたマスは、自動作成で書き換えないように固定する
       row[day] = tool;
+      lockRow[day] = true;
       // 夜勤を入れたら、翌日が空いていれば「明」を入れる
-      if (tool === "night" && day < period.daysInMonth && !row[day + 1]) row[day + 1] = "after";
+      if (tool === "night" && day < period.daysInMonth && !row[day + 1]) {
+        row[day + 1] = "after";
+        lockRow[day + 1] = true;
+      }
     }
+    setLocks({ ...locks, [staffId]: lockRow });
     update({ ...cells, [staffId]: row });
+  }
+
+  const lockedCount = Object.values(locks).reduce((sum, row) => sum + Object.keys(row).length, 0);
+
+  async function autoSchedule() {
+    const fixed: ScheduleCells = {};
+    Object.entries(locks).forEach(([id, row]) => {
+      Object.keys(row).forEach((d) => {
+        const code = cells[id]?.[Number(d)];
+        if (code) fixed[id] = { ...(fixed[id] ?? {}), [Number(d)]: code };
+      });
+    });
+    setSolving(true);
+    setSolveResult(null);
+    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings });
+    setSolving(false);
+    setSolveResult(result);
+    if (result.status === "ok") {
+      setUndo(cells);
+      update(result.cells);
+    }
+  }
+
+  function undoAuto() {
+    if (!undo) return;
+    update(undo);
+    setUndo(null);
+    setSolveResult(null);
   }
 
   function fillRestWithOff() {
@@ -133,6 +209,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
   function clearAll() {
     if (!window.confirm("この月の勤務表をすべて消します。よろしいですか？（保存するまでは元に戻せます）")) return;
     update({});
+    setLocks({});
+    setSolveResult(null);
   }
 
   async function save() {
@@ -161,6 +239,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
         </h1>
         <p className="text-sm text-muted">
           勤務を選んでマスを押すと入ります。夜勤を入れると翌日に「明」が自動で入ります。
+          手で入れたマスは固定され、「自動で作る」を押しても書き換わりません。
         </p>
       </div>
 
@@ -205,6 +284,39 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           >
             消す
           </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={tool === "lock"}
+            onClick={() => setTool("lock")}
+            title="押したマスの固定を付けたり外したりする"
+            className={`rounded-lg border-2 bg-background px-2 py-1 text-sm font-bold text-accent ${
+              tool === "lock" ? "border-accent" : "border-line"
+            }`}
+          >
+            固定
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={autoSchedule}
+            disabled={solving}
+            className="rounded-lg border-2 border-accent px-4 py-2 text-sm font-bold text-accent disabled:opacity-50"
+          >
+            {solving ? "作成中…（10秒ほどかかります）" : "自動で作る"}
+          </button>
+          <span className="text-xs text-muted">固定 {lockedCount}マス</span>
+          {lockedCount > 0 && (
+            <button type="button" onClick={() => setLocks({})} className="text-xs text-accent underline">
+              固定をすべて外す
+            </button>
+          )}
+          {undo && (
+            <button type="button" onClick={undoAuto} className="text-xs text-accent underline">
+              自動作成の前に戻す
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -221,7 +333,10 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           {mode.kind === "demo" && (
             <button
               type="button"
-              onClick={() => update(buildSampleSchedule(staff, period, demoRotationOffsets))}
+              onClick={() => {
+                update(buildSampleSchedule(staff, period, demoRotationOffsets));
+                setLocks({});
+              }}
               className="rounded-lg border border-line px-3 py-2 text-sm"
             >
               サンプルの勤務表を入れる
@@ -235,6 +350,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           </span>
         </div>
       </section>
+
+      {solveResult && <SolveResultPanel result={solveResult} period={period} onClose={() => setSolveResult(null)} />}
 
       <section className="space-y-2">
         <Legend />
@@ -297,6 +414,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
                               code={cells[s.id]?.[d]}
                               wish={requests[s.id]?.submittedAt ? requests[s.id].days[d] : undefined}
                               issues={cellIssues.get(`${s.id}:${d}`)}
+                              locked={Boolean(locks[s.id]?.[d])}
                               label={`${s.name} ${period.month}月${d}日`}
                               onClick={() => applyTool(s.id, d)}
                             />
@@ -404,12 +522,14 @@ function Cell({
   code,
   wish,
   issues,
+  locked,
   label,
   onClick,
 }: {
   code: ShiftCode | undefined;
   wish: keyof typeof requestLabels | undefined;
   issues: Issue[] | undefined;
+  locked: boolean;
   label: string;
   onClick: () => void;
 }) {
@@ -420,6 +540,7 @@ function Cell({
   const title = [
     label,
     shift ? shift.label : "未入力",
+    locked ? "固定" : null,
     wish ? `希望: ${requestLabels[wish].label}` : null,
     ...(issues?.map((i) => i.message) ?? []),
   ]
@@ -436,6 +557,7 @@ function Cell({
         className={`relative flex h-9 w-8 items-center justify-center text-sm font-bold ${shift ? shift.className : "bg-surface"} ${ring}`}
       >
         {shift?.symbol ?? ""}
+        {locked && <span className="absolute bottom-0.5 left-1/2 h-0.5 w-4 -translate-x-1/2 rounded bg-accent" aria-hidden />}
         {wish && (
           <span
             className={`absolute top-0 right-0 rounded-bl px-0.5 text-[9px] leading-3 font-normal ${requestLabels[wish].className}`}
@@ -460,6 +582,69 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
   );
 }
 
+function SolveResultPanel({ result, period, onClose }: { result: SolveResult; period: { month: number }; onClose: () => void }) {
+  const close = (
+    <button type="button" onClick={onClose} className="text-xs text-muted underline">
+      閉じる
+    </button>
+  );
+  if (result.status === "ok") {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-ok p-4 text-sm text-ok-ink" aria-live="polite">
+        <p>
+          <span className="font-bold">自動で作りました（{result.seconds}秒）。</span>
+          必ず守るルールはすべて満たしています。守れなかった「なるべく」のルールは、下のチェック結果に出ます。
+        </p>
+        {close}
+      </section>
+    );
+  }
+  if (result.status === "infeasible") {
+    return (
+      <section className="space-y-2 rounded-xl border border-ng-ink bg-ng p-4 text-sm text-ng-ink" aria-live="polite">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">この条件では勤務表を組めません</h2>
+          {close}
+        </div>
+        {result.conflicts.length > 0 ? (
+          <>
+            <p>
+              {result.conflicts.length === 1
+                ? "次の条件が、必ず守るルール（夜勤に入れない職員は夜勤なし、夜勤の翌日は明、など）と合いません。"
+                : "次の条件がぶつかっていて、同時には満たせません。"}
+            </p>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {result.conflicts.map((c, i) => (
+                <li key={i}>
+                  <span className="font-bold">
+                    {period.month}月{c.day}日
+                  </span>{" "}
+                  {c.message}
+                </li>
+              ))}
+            </ul>
+            <p>
+              どれか1つをゆるめると組める可能性があります。たとえば、勤務不可の日を本人と相談する、固定したマスを外す、ほかのユニットや遊軍から応援を入れる、などです。
+            </p>
+          </>
+        ) : (
+          <p>ぶつかっている条件を時間内に絞り込めませんでした。固定したマスを減らして、もう一度試してください。</p>
+        )}
+      </section>
+    );
+  }
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-warn p-4 text-sm text-warn-ink" aria-live="polite">
+      <p>
+        {result.status === "timeout"
+          ? "時間内に勤務表を作れませんでした。固定したマスを減らすか、もう一度試してください。"
+          : `自動作成でエラーが起きました: ${result.message}`}
+      </p>
+      {close}
+    </section>
+  );
+}
+
 function Legend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
@@ -468,6 +653,9 @@ function Legend() {
       </span>
       <span className="flex items-center gap-1">
         <span className="inline-block h-3 w-3 outline-2 -outline-offset-2 outline-warn-ink" /> なるべく直す（希望休・連勤など）
+      </span>
+      <span className="flex items-center gap-1">
+        <span className="inline-block h-0.5 w-3 rounded bg-accent" /> 固定したマス
       </span>
       {(Object.keys(requestLabels) as (keyof typeof requestLabels)[]).map((k) => (
         <span key={k} className="flex items-center gap-1">
