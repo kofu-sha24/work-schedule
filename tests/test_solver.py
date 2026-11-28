@@ -177,6 +177,28 @@ def test_conflicts_name_the_work_day_limit():
     assert ("workDaysMax", "s08") in kinds
 
 
+def weekend_shifts(cells, staff_id):
+    return sum(1 for d, v in cells[staff_id].items() if DEMO["weekdays"][int(d) - 1] in (0, 6) and v in ("early", "day", "late", "night"))
+
+
+def night_shifts(cells, staff_id):
+    return sum(v == "night" for v in cells[staff_id].values())
+
+
+@pytest.mark.parametrize("kind", ["weekends", "nights"])
+def test_carry_from_earlier_months_is_balanced(kind):
+    data = copy.deepcopy(DEMO)
+    # 同じユニットの s01 は前の月までに平均より3回多く、s02 は3回少なかった
+    data["carry"] = {"s01": {kind: 3}, "s02": {kind: -3}}
+    result = solve(parse_problem(data), time_limit=9)
+    assert result["status"] == "ok"
+    cells = result["cells"]
+    assert_hard_rules(data, cells)
+    count = weekend_shifts if kind == "weekends" else night_shifts
+    # 今月は、多かった人を少なめに、少なかった人を多めにする（1か月で全部は取り戻さない）
+    assert count(cells, "s01") < count(cells, "s02"), (count(cells, "s01"), count(cells, "s02"))
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -189,6 +211,8 @@ def test_conflicts_name_the_work_day_limit():
         lambda d: d["demand"].update(u1=[[1]] * d["days"]),
         lambda d: d["demand"].update(nowhere=d["demand"]["u1"]),
         lambda d: d["demand"]["u1"][0].__setitem__(0, -1),
+        lambda d: d.update(carry={"nobody": {"nights": 1}}),
+        lambda d: d.update(carry={"s01": {"weekends": 99}}),
     ],
 )
 def test_invalid_input_is_rejected(change):

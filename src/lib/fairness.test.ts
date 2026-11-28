@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeFairness, gapOf } from "./fairness";
+import { computeCarry, computeFairness, computeFairnessOverMonths, gapOf } from "./fairness";
 import { makePeriod } from "./period";
 import type { ScheduleCells } from "./shifts";
 import type { Staff } from "./types";
@@ -70,5 +70,44 @@ describe("gapOf", () => {
     expect(gapOf(6, 4)).toBe("high");
     expect(gapOf(2, 4)).toBe("low");
     expect(gapOf(5, 4)).toBeNull();
+  });
+});
+
+describe("何か月かまとめた集計と持ち越し", () => {
+  const dec = makePeriod(2026, 12); // 12月5日・6日が土日
+  const nov = makePeriod(2026, 11); // 11月7日・8日が土日
+  const past = [
+    // 11月: a は土日に2日・夜勤2回、b は0
+    { period: nov, cells: { a: { 3: "night", 4: "after", 7: "day", 8: "night", 9: "after" }, b: { 7: "off", 8: "off", 10: "day" } } as ScheduleCells },
+    // 12月: a は土日に1日、b は0。夜勤は同じ
+    { period: dec, cells: { a: { 5: "day", 6: "off" }, b: { 5: "off", 6: "off" } } as ScheduleCells },
+  ];
+
+  it("回数を月ごとに足し、目安も月数分にする", () => {
+    const jan = { period, cells: { a: { 2: "day" }, b: { 2: "day", 3: "day" } } as ScheduleCells };
+    const sum = computeFairnessOverMonths([...past, jan], staff, {});
+    const a = sum.rows.find((r) => r.staffId === "a")!;
+    const b = sum.rows.find((r) => r.staffId === "b")!;
+    expect(a.weekends).toBe(2 + 1 + 1);
+    expect(b.weekends).toBe(0 + 0 + 2);
+    expect(a.nights).toBe(2);
+    expect(a.targetDays).toBe(63);
+  });
+
+  it("前の月までに平均より多かった分を、プラスで持ち越す", () => {
+    const carry = computeCarry(past, staff);
+    // 土日: 11月は a=2, b=0（平均1）、12月は a=1, b=0（平均0.5）→ a は +1.5、b は -1.5
+    expect(carry.a.weekends).toBe(2);
+    expect(carry.b.weekends).toBe(-2);
+    // 夜勤: 11月 a=2, b=0 → a +1, b -1
+    expect(carry.a.nights).toBe(1);
+    expect(carry.b.nights).toBe(-1);
+    // 同じ立場でない人（非常勤）は持ち越さない
+    expect(carry.c).toBeUndefined();
+  });
+
+  it("勤務表がない月は比べない", () => {
+    const onlyA = [{ period: nov, cells: { a: { 7: "day" } } as ScheduleCells }];
+    expect(computeCarry(onlyA, staff)).toEqual({});
   });
 });

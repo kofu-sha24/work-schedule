@@ -326,3 +326,28 @@ $$;
 revoke execute on function public.admin_submit_request(text, text, jsonb, text) from public;
 revoke execute on function public.admin_submit_request(text, text, jsonb, text) from anon;
 grant execute on function public.admin_submit_request(text, text, jsonb, text) to authenticated;
+
+-- ここから段階6（publish.sql と同じ内容）
+alter table public.schedules
+  add column if not exists published_cells jsonb
+  check (published_cells is null or jsonb_typeof(published_cells) = 'object');
+alter table public.schedules add column if not exists published_at timestamptz;
+
+-- 専用URLの持ち主の、公開済みの勤務（今月以降）を返す
+create or replace function public.get_published_shifts(p_token uuid)
+returns table (period text, shifts jsonb, published_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select sc.period, coalesce(sc.published_cells -> s.id, '{}'::jsonb), sc.published_at
+  from public.staff s
+  join public.schedules sc on sc.published_at is not null
+  where s.access_token = p_token
+    and sc.period >= to_char(now() at time zone 'Asia/Tokyo', 'YYYY-MM')
+  order by sc.period;
+$$;
+
+revoke execute on function public.get_published_shifts(uuid) from public;
+grant execute on function public.get_published_shifts(uuid) to anon, authenticated;

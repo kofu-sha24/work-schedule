@@ -8,6 +8,7 @@ import { errorMessage, fetchRequestByToken, fetchStaffByToken, submitByToken, ty
 import { saveRequest, useRequests } from "@/lib/storage";
 import { useTargetPeriod } from "@/lib/use-period";
 import type { DayRequest, Employment, ShiftRequest, Staff } from "@/lib/types";
+import MyShifts from "./MyShifts";
 import { requestLabels } from "./request-labels";
 
 type Tool = DayRequest | "clear";
@@ -25,26 +26,25 @@ export default function RequestForm({ staff }: { staff: Staff }) {
   const requests = useRequests(period?.key ?? "");
   if (!period) return <p className="text-muted">読み込み中…</p>;
   return (
-    <RequestEditor
-      key={period.key}
-      staff={staff}
-      period={period}
-      saved={requests[staff.id]}
-      backLink={{ href: "/request", label: "← 名前の選択に戻る" }}
-      onSubmit={async (days, comment) => {
-        const submittedAt = new Date().toISOString();
-        saveRequest({ staffId: staff.id, period: period.key, days, comment, submittedAt });
-        return submittedAt;
-      }}
-    />
+    <div className="space-y-8">
+      <MyShifts source={{ kind: "demo", staffId: staff.id }} />
+      <RequestEditor
+        key={period.key}
+        staff={staff}
+        period={period}
+        saved={requests[staff.id]}
+        backLink={{ href: "/request", label: "← 名前の選択に戻る" }}
+        onSubmit={async (days, comment) => {
+          const submittedAt = new Date().toISOString();
+          saveRequest({ staffId: staff.id, period: period.key, days, comment, submittedAt });
+          return submittedAt;
+        }}
+      />
+    </div>
   );
 }
 
-type LoadState =
-  | { kind: "loading" }
-  | { kind: "notFound" }
-  | { kind: "error"; message: string }
-  | { kind: "ready"; staff: TokenStaff; saved?: ShiftRequest };
+type LoadState = { kind: "loading" } | { kind: "notFound" } | { kind: "error"; message: string } | { kind: "ready"; staff: TokenStaff; saved?: ShiftRequest };
 
 /** 本番モード: 職員ごとの専用URLから入り、Supabase に保存する */
 export function TokenRequestForm({ token }: { token: string }) {
@@ -85,13 +85,16 @@ export function TokenRequestForm({ token }: { token: string }) {
     return <p className="rounded-lg bg-ng p-3 text-sm text-ng-ink">{state.message}</p>;
   }
   return (
-    <RequestEditor
-      key={period.key}
-      staff={state.staff}
-      period={period}
-      saved={state.saved}
-      onSubmit={(days, comment) => submitByToken(token, period.key, days, comment)}
-    />
+    <div className="space-y-8">
+      <MyShifts source={{ kind: "token", token }} />
+      <RequestEditor
+        key={period.key}
+        staff={state.staff}
+        period={period}
+        saved={state.saved}
+        onSubmit={(days, comment) => submitByToken(token, period.key, days, comment)}
+      />
+    </div>
   );
 }
 
@@ -133,9 +136,7 @@ export function RequestEditor({
     return c;
   }, [days]);
 
-  const dirty =
-    JSON.stringify(sortKeys(days)) !== JSON.stringify(sortKeys(submitted?.days ?? {})) ||
-    comment.trim() !== (submitted?.comment ?? "");
+  const dirty = JSON.stringify(sortKeys(days)) !== JSON.stringify(sortKeys(submitted?.days ?? {})) || comment.trim() !== (submitted?.comment ?? "");
 
   function tapDay(day: number) {
     setJustSubmitted(false);
@@ -216,16 +217,12 @@ export function RequestEditor({
             role="radio"
             aria-checked={tool === "clear"}
             onClick={() => setTool("clear")}
-            className={`rounded-full px-4 py-2 text-sm font-bold border-2 bg-surface ${
-              tool === "clear" ? "border-foreground" : "border-line"
-            }`}
+            className={`rounded-full px-4 py-2 text-sm font-bold border-2 bg-surface ${tool === "clear" ? "border-foreground" : "border-line"}`}
           >
             消す
           </button>
         </div>
-        <p className="text-xs text-muted">
-          {tool === "clear" ? "タップした日の入力を消します" : requestLabels[tool].help}
-        </p>
+        <p className="text-xs text-muted">{tool === "clear" ? "タップした日の入力を消します" : requestLabels[tool].help}</p>
       </div>
 
       <div className="rounded-xl border border-line bg-surface p-2 sm:p-4">
@@ -261,8 +258,7 @@ export function RequestEditor({
       </div>
 
       <p className="text-sm text-muted">
-        希望休 {counts.off}日・勤務不可 {counts.unavailable}日
-        {staff.canNightShift && `・夜勤不可 ${counts.noNight}日`}
+        希望休 {counts.off}日・勤務不可 {counts.unavailable}日{staff.canNightShift && `・夜勤不可 ${counts.noNight}日`}
       </p>
 
       <div className="space-y-2">

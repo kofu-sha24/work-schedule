@@ -44,3 +44,25 @@ export const demoRotationOffsets: Record<string, number> = {
   s13: 4, s14: 3, s15: 2, s28: 1,
   s20: 0,
 };
+
+/**
+ * デモ用の「前の月」の勤務表。
+ * buildSampleSchedule と同じ回し方で、勤務日数が目安を超える人は、早番・日勤・遅番を間引いて目安に合わせる
+ * （夜勤と明けは残す）。土日や夜勤の偏りは、回し方のずれからそのまま生まれる。
+ */
+export function buildPastSampleSchedule(staff: Staff[], period: Period, offsets: Record<string, number>): ScheduleCells {
+  const cells = buildSampleSchedule(staff, period, offsets);
+  staff.forEach((s) => {
+    const row = cells[s.id];
+    const worked = Object.values(row).filter((c) => c !== "off").length;
+    const excess = worked - s.targetDays;
+    if (excess <= 0) return;
+    const removable = Object.keys(row)
+      .map(Number)
+      .filter((d) => row[d] === "early" || row[d] === "day" || row[d] === "late");
+    // 月の中で散らばるように、等間隔で休みにする
+    const step = removable.length / Math.min(excess, removable.length);
+    for (let i = 0; i < Math.min(excess, removable.length); i++) row[removable[Math.floor(i * step)]] = "off";
+  });
+  return cells;
+}

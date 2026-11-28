@@ -1,5 +1,6 @@
 "use client";
 
+import { makePeriod, type Period } from "./period";
 import { getSupabase, isSupabaseEnabled } from "./supabase";
 import { shiftOrder, type Schedule, type ScheduleCells, type ShiftCode } from "./shifts";
 
@@ -10,38 +11,73 @@ import { shiftOrder, type Schedule, type ScheduleCells, type ShiftCode } from ".
 
 const KEY_PREFIX = "work-schedule:schedule:";
 
-export async function loadSchedule(period: string): Promise<Schedule> {
-  if (!isSupabaseEnabled) {
-    try {
-      const raw = window.localStorage.getItem(KEY_PREFIX + period);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { cells: unknown; updatedAt: string | null };
-        return { period, cells: sanitize(parsed.cells), updatedAt: parsed.updatedAt };
-      }
-    } catch {
-      // 読めないときは空の勤務表から始める
-    }
-    return { period, cells: {}, updatedAt: null };
-  }
+interface StoredSchedule {
+  cells: unknown;
+  updatedAt: string | null;
+  publishedCells?: unknown;
+  publishedAt?: string | null;
+}
 
+function emptySchedule(period: string): Schedule {
+  return { period, cells: {}, updatedAt: null, publishedCells: null, publishedAt: null };
+}
+
+function readLocal(period: string): Schedule {
+  try {
+    const raw = window.localStorage.getItem(KEY_PREFIX + period);
+    if (raw) {
+      const parsed = JSON.parse(raw) as StoredSchedule;
+      return {
+        period,
+        cells: sanitize(parsed.cells),
+        updatedAt: parsed.updatedAt ?? null,
+        publishedCells: parsed.publishedAt ? sanitize(parsed.publishedCells) : null,
+        publishedAt: parsed.publishedAt ?? null,
+      };
+    }
+  } catch {
+    // 読めないときは空の勤務表から始める
+  }
+  return emptySchedule(period);
+}
+
+function writeLocal(s: Schedule) {
+  try {
+    const stored: StoredSchedule = { cells: s.cells, updatedAt: s.updatedAt, publishedCells: s.publishedCells, publishedAt: s.publishedAt };
+    window.localStorage.setItem(KEY_PREFIX + s.period, JSON.stringify(stored));
+  } catch {
+    throw new Error("このブラウザでは保存できませんでした");
+  }
+}
+
+function fromRow(period: string, row: Record<string, unknown> | null | undefined): Schedule {
+  if (!row) return emptySchedule(period);
+  const publishedAt = (row.published_at as string | null) ?? null;
+  return {
+    period,
+    cells: sanitize(row.cells),
+    updatedAt: (row.updated_at as string | null) ?? null,
+    publishedCells: publishedAt ? sanitize(row.published_cells) : null,
+    publishedAt,
+  };
+}
+
+export async function loadSchedule(period: string): Promise<Schedule> {
+  if (!isSupabaseEnabled) return readLocal(period);
   const { data, error } = await getSupabase()
     .from("schedules")
-    .select("cells, updated_at")
+    .select("cells, updated_at, published_cells, published_at")
     .eq("period", period)
     .maybeSingle();
   if (error) throw error;
-  return { period, cells: sanitize(data?.cells), updatedAt: data?.updated_at ?? null };
+  return fromRow(period, data);
 }
 
 /** 保存して、保存日時を返す */
 export async function saveSchedule(period: string, cells: ScheduleCells): Promise<string> {
   const updatedAt = new Date().toISOString();
   if (!isSupabaseEnabled) {
-    try {
-      window.localStorage.setItem(KEY_PREFIX + period, JSON.stringify({ cells, updatedAt }));
-    } catch {
-      throw new Error("このブラウザでは保存できませんでした");
-    }
+    writeLocal({ ...readLocal(period), cells, updatedAt });
     return updatedAt;
   }
 
@@ -52,6 +88,88 @@ export async function saveSchedule(period: string, cells: ScheduleCells): Promis
     .single();
   if (error) throw error;
   return data.updated_at as string;
+}
+
+/**
+ * 保存して、その内容を職員に公開する（確定）。公開日時を返す。
+ * 公開した内容は別に写しておくので、あとで勤務表を直しても、もう一度公開するまで職員には前の内容が見える。
+ */
+export async function publishSchedule(period: string, cells: ScheduleCells): Promise<string> {
+  const at = new Date().toISOString();
+  if (!isSupabaseEnabled) {
+    writeLocal({ period, cells, updatedAt: at, publishedCells: cells, publishedAt: at });
+    return at;
+  }
+  const { data, error } = await getSupabase()
+    .from("schedules")
+    .upsert({ period, cells, updated_at: at, published_cells: cells, published_at: at })
+    .select("published_at")
+    .single();
+  if (error) throw error;
+  return data.published_at as string;
+}
+
+/** 対象月より前の月（新しい順に count か月分）。公平性を何か月かまとめて見るときに使う */
+export function previousPeriods(period: Period, count: number): Period[] {
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(period.year, period.month - 2 - i, 1);
+    return makePeriod(d.getFullYear(), d.getMonth() + 1);
+  });
+}
+
+export interface PastSchedule {
+  period: Period;
+  cells: ScheduleCells;
+}
+
+/** 前の月までの、保存済みの勤務表を読む（保存がない月は入れない）。古い順に返す */
+export async function loadPastSchedules(period: Period, count: number): Promise<PastSchedule[]> {
+  const periods = previousPeriods(period, count).reverse();
+  if (periods.length === 0) return [];
+  if (!isSupabaseEnabled) {
+    return periods
+      .map((p) => ({ period: p, cells: readLocal(p.key).cells }))
+      .filter((s) => Object.keys(s.cells).length > 0);
+  }
+  const { data, error } = await getSupabase()
+    .from("schedules")
+    .select("period, cells")
+    .in(
+      "period",
+      periods.map((p) => p.key),
+    );
+  if (error) throw error;
+  const byKey = new Map((data ?? []).map((row) => [row.period as string, sanitize(row.cells)]));
+  return periods.filter((p) => byKey.has(p.key)).map((p) => ({ period: p, cells: byKey.get(p.key)! }));
+}
+
+/** デモ用: 前の月の勤務表をまとめて入れる */
+export function storePastSchedulesForDemo(schedules: PastSchedule[]) {
+  const at = new Date().toISOString();
+  schedules.forEach((s) => writeLocal({ period: s.period.key, cells: s.cells, updatedAt: at, publishedCells: s.cells, publishedAt: at }));
+}
+
+export interface PublishedShifts {
+  period: Period;
+  shifts: Record<number, ShiftCode>;
+  publishedAt: string;
+}
+
+/** デモ用: このブラウザに公開済みの勤務表から、ある職員の今月以降の勤務を読む */
+export function loadPublishedForStaffLocal(staffId: string, today: Date = new Date()): PublishedShifts[] {
+  const result: PublishedShifts[] = [];
+  for (let i = 0; i < 3; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
+    const period = makePeriod(d.getFullYear(), d.getMonth() + 1);
+    const s = readLocal(period.key);
+    if (s.publishedAt && s.publishedCells) result.push({ period, shifts: s.publishedCells[staffId] ?? {}, publishedAt: s.publishedAt });
+  }
+  return result;
+}
+
+/** 公開済みの勤務の1行（日付 → 勤務の種類）を、知っている値だけにそろえる */
+export function sanitizeRow(value: unknown): Record<number, ShiftCode> {
+  return sanitize({ row: value }).row ?? {};
 }
 
 /** 保存データから、知らない値を取り除く */

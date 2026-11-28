@@ -7,7 +7,9 @@ import { groupName, groupOrder } from "@/lib/demo-data";
 import { formatDateTime, weekdayLabel, weekdayOf } from "@/lib/period";
 import { checkSchedule, countShift, coverageBySlot, defaultSettings, fullTimeEquivalent, workDays, type Issue } from "@/lib/rules";
 import { buildSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule";
-import { loadDraft, loadSchedule, saveSchedule, storeDraft } from "@/lib/schedule-store";
+import { computeCarry } from "@/lib/fairness";
+import { loadFairnessWindow } from "@/lib/fairness-window";
+import { loadDraft, loadPastSchedules, loadSchedule, publishSchedule, saveSchedule, storeDraft } from "@/lib/schedule-store";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "@/lib/shifts";
 import { errorMessage } from "@/lib/remote";
 import { requestAutoSchedule, type SolveResult } from "@/lib/solve-client";
@@ -59,6 +61,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
   const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
   const [undo, setUndo] = useState<ScheduleCells | null>(null);
   const [savedCells, setSavedCells] = useState<ScheduleCells>({});
+  const [published, setPublished] = useState<{ cells: ScheduleCells; at: string } | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
   function setLocks(next: Locks) {
     setLocksState(next);
@@ -74,6 +78,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
         setLocksState(loadLocks(period.key));
         setSavedAt(s.updatedAt);
         setSavedCells(s.cells);
+        setPublished(s.publishedAt && s.publishedCells ? { cells: s.publishedCells, at: s.publishedAt } : null);
         // 保存していない下書きがあれば、そちらを開く
         const draft = loadDraft(period.key);
         if (draft) {
@@ -201,8 +206,15 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
     });
     setSolving(true);
     setSolveResult(null);
+    // 公平性の画面で選んだ月数のうち、前の月までの夜勤・土日の偏りを持ち越す
+    let carry = {};
+    try {
+      carry = computeCarry(await loadPastSchedules(period, loadFairnessWindow() - 1), staff);
+    } catch {
+      // 前の月が読めなくても、今月だけで組む
+    }
     // 「手薄な時間帯」の画面で決めた必要人数も渡し、下回る時間帯が減るように組ませる
-    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings, careModel: loadCareModel(units) });
+    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings, careModel: loadCareModel(units), carry });
     setSolving(false);
     setSolveResult(result);
     if (result.status === "ok") {
@@ -251,6 +263,33 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
       setMessage(`保存できませんでした: ${errorMessage(e)}`);
     } finally {
       setSaving(false);
+    }
+  }
+
+  const publishedChanged = published !== null && JSON.stringify(sortCells(published.cells)) !== JSON.stringify(sortCells(cells));
+
+  async function publish() {
+    const unfilled = totalCells - filledCount;
+    const notes = [
+      errors.length > 0 ? `必ず直すことが${errors.length}件残っています。` : "",
+      unfilled > 0 ? `まだ入っていないマスが${unfilled}あります。` : "",
+    ].filter(Boolean);
+    const ask = `${notes.join("")}${notes.length ? "\n" : ""}この勤務表を確定して、職員が専用URLで見られるようにします。よろしいですか？`;
+    if (!window.confirm(ask)) return;
+    setPublishing(true);
+    setMessage(null);
+    try {
+      const at = await publishSchedule(period.key, cells);
+      setSavedAt(at);
+      setSavedCells(cells);
+      setPublished({ cells, at });
+      setDirty(false);
+      storeDraft(period.key, null);
+      setMessage("確定して、職員に公開しました。");
+    } catch (e) {
+      setMessage(`公開できませんでした: ${errorMessage(e)}`);
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -353,6 +392,14 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           >
             {saving ? "保存中…" : dirty ? "保存する" : "保存済み"}
           </button>
+          <button
+            type="button"
+            onClick={publish}
+            disabled={publishing || filledCount === 0 || (published !== null && !publishedChanged)}
+            className="rounded-lg border-2 border-accent bg-surface px-4 py-2 text-sm font-bold text-accent disabled:opacity-50"
+          >
+            {publishing ? "公開中…" : published && !publishedChanged ? "公開済み" : "確定して職員に公開"}
+          </button>
           <button type="button" onClick={fillRestWithOff} className="rounded-lg border border-line px-3 py-2 text-sm">
             空いたマスを休みにする
           </button>
@@ -384,6 +431,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           )}
         </div>
       </section>
+
+      <PublishStatus published={published} changed={publishedChanged} mode={mode.kind} />
 
       {solveResult && <SolveResultPanel result={solveResult} period={period} onClose={() => setSolveResult(null)} />}
 
@@ -680,6 +729,35 @@ function SolveResultPanel({ result, period, onClose }: { result: SolveResult; pe
       {close}
     </section>
   );
+}
+
+function PublishStatus({ published, changed, mode }: { published: { at: string } | null; changed: boolean; mode: "demo" | "remote" }) {
+  const where = mode === "demo" ? "職員の希望の画面（名前を選んだ先）" : "職員それぞれの専用URL";
+  if (!published) {
+    return (
+      <p className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
+        職員への公開: <span className="font-bold">まだです。</span>勤務表ができたら「確定して職員に公開」を押すと、{where}で自分の勤務が見られるようになります。
+      </p>
+    );
+  }
+  if (changed) {
+    return (
+      <p className="rounded-lg bg-warn px-3 py-2 text-sm text-warn-ink">
+        職員への公開: {formatDateTime(published.at)} に公開した後に変更があります。職員にはまだ前の内容が見えています。変更を知らせるときは、もう一度「確定して職員に公開」を押してください。
+      </p>
+    );
+  }
+  return (
+    <p className="rounded-lg bg-ok px-3 py-2 text-sm text-ok-ink">
+      職員への公開: {formatDateTime(published.at)} に確定して公開しました。{where}で、自分の勤務が見られます。
+    </p>
+  );
+}
+
+function sortCells(cells: ScheduleCells) {
+  return Object.keys(cells)
+    .sort()
+    .map((id) => [id, Object.entries(cells[id]).sort(([a], [b]) => Number(a) - Number(b))]);
 }
 
 function Legend() {
