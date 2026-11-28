@@ -183,3 +183,29 @@ grant execute on function public.get_staff_by_token(uuid) to anon, authenticated
 grant execute on function public.get_request_by_token(uuid, text) to anon, authenticated;
 grant execute on function public.submit_request(uuid, text, jsonb, text) to anon, authenticated;
 grant execute on function public.is_admin() to authenticated;
+
+-- ここから段階2で追加（勤務表の保存）
+create table if not exists public.schedules (
+  period text primary key check (period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  -- {"s01": {"1": "early", "2": "night"}, ...} の形。職員ID → 日付 → 勤務の種類
+  cells jsonb not null default '{}'::jsonb check (jsonb_typeof(cells) = 'object'),
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid()
+);
+
+grant select, insert, update on public.schedules to authenticated;
+revoke all on public.schedules from anon;
+
+alter table public.schedules enable row level security;
+
+drop policy if exists "admins read schedules" on public.schedules;
+create policy "admins read schedules" on public.schedules
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists "admins insert schedules" on public.schedules;
+create policy "admins insert schedules" on public.schedules
+  for insert to authenticated with check (public.is_admin());
+
+drop policy if exists "admins update schedules" on public.schedules;
+create policy "admins update schedules" on public.schedules
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
