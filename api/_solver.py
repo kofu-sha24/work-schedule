@@ -35,6 +35,9 @@ WEIGHTS = {
     "extraNight": 2,  # 必要人数より多い夜勤
     "weekendOther": 1,  # その他の職種の土日勤務
 }
+# 介助の量から出した必要人数を下回ったときの減点（0.1人・30分あたり）。
+# ほかの減点は10倍して足すので、1人・30分足りないと 3 点分になる
+SHORTAGE_WEIGHT_PER_TENTH = 3
 
 MAX_STAFF = 80
 MAX_UNITS = 12
@@ -54,6 +57,8 @@ class Problem:
     fixed: dict[str, dict[int, str]]
     shifts: dict[str, dict[str, Any]]
     settings: dict[str, int]
+    # ユニットごとの必要人数（0.1人単位の整数）。demand[unitId][日-1][時間帯] 。時間帯は settings の日中の区切り
+    demand: dict[str, list[list[int]]] | None = None
 
 
 def _int(value: Any, name: str, low: int, high: int) -> int:
@@ -156,6 +161,9 @@ def parse_problem(data: Any) -> Problem:
     if settings["dayStart"] >= settings["dayEnd"]:
         raise InputError("dayStart と dayEnd の値が正しくありません")
 
+    slot_count = len(range(settings["dayStart"], settings["dayEnd"], settings["slotMinutes"]))
+    demand = _demand(data.get("demand"), days, slot_count, {u["id"] for u in units})
+
     return Problem(
         days=days,
         weekdays=weekdays,
@@ -165,7 +173,27 @@ def parse_problem(data: Any) -> Problem:
         fixed=_day_map(data.get("fixed"), "fixed", days, set(SHIFT_CODES), staff_ids),
         shifts=shifts,
         settings=settings,
+        demand=demand,
     )
+
+
+def _demand(raw: Any, days: int, slot_count: int, unit_ids: set[str]) -> dict[str, list[list[int]]] | None:
+    """必要人数の表を確かめる。なければ None（必要人数は使わない）"""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise InputError("demand の形が正しくありません")
+    result: dict[str, list[list[int]]] = {}
+    for unit_id, table in raw.items():
+        if unit_id not in unit_ids or not isinstance(table, list) or len(table) != days:
+            raise InputError("demand の形が正しくありません")
+        rows = []
+        for row in table:
+            if not isinstance(row, list) or len(row) != slot_count:
+                raise InputError("demand の形が正しくありません")
+            rows.append([_int(v, "demand", 0, 200) for v in row])
+        result[unit_id] = rows
+    return result
 
 
 class _Builder:
@@ -184,6 +212,9 @@ class _Builder:
         # 組めないときの理由を探すための「スイッチ」。スイッチが入っているときだけ、その条件を守らせる
         self.switches: list[tuple[cp_model.IntVar, dict[str, Any]]] = []
         self.penalties: list[Any] = []
+        self.shortages: list[Any] = []
+        # 結果の報告用（必要人数, その時間にいる人の変数）
+        self.demand_checks: list[tuple[int, list[Any]]] = []
 
     def switch(self, info: dict[str, Any]) -> cp_model.IntVar:
         lit = self.m.NewBoolVar(f"a_{len(self.switches)}")
@@ -244,17 +275,7 @@ class _Builder:
                     }
                 )
                 for minute in slots:
-                    terms = []
-                    for i in members:
-                        for k in SHIFT_CODES:
-                            t = p.shifts[k]
-                            if t["start"] is None:
-                                continue
-                            if t["start"] <= minute < min(t["end"], 24 * 60):
-                                terms.append(x[i, d, k])
-                            if d > 1 and t["end"] > 24 * 60 and minute < t["end"] - 24 * 60:
-                                terms.append(x[i, d - 1, k])
-                    m.Add(sum(terms) >= 1).OnlyEnforceIf(lit)
+                    m.Add(sum(self._presence(members, d, minute)) >= 1).OnlyEnforceIf(lit)
 
             lit = self.switch({"kind": "nightCount", "day": d, "staffId": None, "unitId": None, "message": f"夜勤が{st['nightMin']}人以上いること"})
             m.Add(sum(x[s["id"], d, "night"] for s in p.staff) >= st["nightMin"]).OnlyEnforceIf(lit)
@@ -304,7 +325,37 @@ class _Builder:
             m.AddMinEquality(lo, counts)
             self.penalties.append(W["nightFairness"] * (hi - lo))
 
-        m.Minimize(sum(self.penalties))
+        # 介助の量から出した必要人数（なるべく守る）
+        if p.demand:
+            for unit_id, table in p.demand.items():
+                members = [s["id"] for s in p.staff if s["unitId"] == unit_id and s["role"] == ROTATING_ROLE]
+                for d in range(1, D + 1):
+                    for j, minute in enumerate(slots):
+                        need = table[d - 1][j]
+                        if need <= 0:
+                            continue
+                        present = self._presence(members, d, minute)
+                        short = m.NewIntVar(0, need, "")
+                        m.Add(short >= need - 10 * sum(present))
+                        self.shortages.append(short)
+                        self.demand_checks.append((need, present))
+
+        m.Minimize(10 * sum(self.penalties) + SHORTAGE_WEIGHT_PER_TENTH * sum(self.shortages))
+
+    def _presence(self, members: list[str], d: int, minute: int) -> list[Any]:
+        """その時間にいる人を表す変数の一覧（前日の夜勤の続きも含む）"""
+        p, x = self.p, self.x
+        terms = []
+        for i in members:
+            for k in SHIFT_CODES:
+                t = p.shifts[k]
+                if t["start"] is None:
+                    continue
+                if t["start"] <= minute < min(t["end"], 24 * 60):
+                    terms.append(x[i, d, k])
+                if d > 1 and t["end"] > 24 * 60 and minute < t["end"] - 24 * 60:
+                    terms.append(x[i, d - 1, k])
+        return terms
 
 
 def _hm(minute: int) -> str:
@@ -361,7 +412,7 @@ def _find_conflicts(b: _Builder, deadline: float) -> list[dict[str, Any]]:
     return conflicts
 
 
-def solve(p: Problem, time_limit: float = 6.0, workers: int = 4) -> dict[str, Any]:
+def solve(p: Problem, time_limit: float = 9.0, workers: int = 4) -> dict[str, Any]:
     started = time.time()
     b = _Builder(p)
     b.build()
@@ -384,7 +435,9 @@ def solve(p: Problem, time_limit: float = 6.0, workers: int = 4) -> dict[str, An
         return {
             "status": "ok",
             "optimal": status == cp_model.OPTIMAL,
-            "penalty": int(solver.ObjectiveValue()),
+            "penalty": round(solver.ObjectiveValue() / 10, 1),
+            # 必要人数に足りない量（人・30分）。途中で打ち切ったときも、実際の表から数え直す
+            "shortage": round(sum(max(0, need - 10 * sum(solver.Value(v) for v in present)) for need, present in b.demand_checks) / 10, 1),
             "seconds": elapsed,
             "cells": cells,
         }

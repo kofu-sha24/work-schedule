@@ -46,6 +46,7 @@ function AdminTabs() {
   const tabs = [
     { href: "/admin", label: "提出状況" },
     { href: "/admin/schedule", label: "勤務表" },
+    { href: "/admin/heatmap", label: "手薄な時間帯" },
   ];
   return (
     <nav className="flex gap-1 border-b border-line" aria-label="管理者メニュー">

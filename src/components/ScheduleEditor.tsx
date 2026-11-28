@@ -11,6 +11,8 @@ import { loadSchedule, saveSchedule } from "@/lib/schedule-store";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "@/lib/shifts";
 import { errorMessage } from "@/lib/remote";
 import { requestAutoSchedule, type SolveResult } from "@/lib/solve-client";
+import { loadCareModel } from "@/lib/care-demand";
+import Link from "next/link";
 
 type Tool = ShiftCode | "clear" | "lock";
 type Locks = Record<string, Record<number, true>>;
@@ -178,7 +180,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
     });
     setSolving(true);
     setSolveResult(null);
-    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings });
+    // 「手薄な時間帯」の画面で決めた必要人数も渡し、下回る時間帯が減るように組ませる
+    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings, careModel: loadCareModel(units) });
     setSolving(false);
     setSolveResult(result);
     if (result.status === "ok") {
@@ -594,6 +597,11 @@ function SolveResultPanel({ result, period, onClose }: { result: SolveResult; pe
         <p>
           <span className="font-bold">自動で作りました（{result.seconds}秒）。</span>
           必ず守るルールはすべて満たしています。守れなかった「なるべく」のルールは、下のチェック結果に出ます。
+          介助の量に対して人が足りない時間は、保存してから
+          <Link href="/admin/heatmap" className="underline">
+            手薄な時間帯
+          </Link>
+          で確認できます。
         </p>
         {close}
       </section>

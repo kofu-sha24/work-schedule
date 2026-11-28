@@ -1,6 +1,7 @@
 import type { Period } from "./period";
 import { weekdayOf } from "./period";
-import type { RuleSettings } from "./rules";
+import { requiredStaff, type CareModel } from "./care-demand";
+import { daySlots, type RuleSettings } from "./rules";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
 import type { ShiftRequest, Staff, Unit } from "./types";
 
@@ -16,6 +17,8 @@ export interface SolveInput {
   requests: Record<string, ShiftRequest>;
   fixed: ScheduleCells;
   settings: RuleSettings;
+  /** 介助の量から出す必要人数。渡すと、必要人数を下回る時間帯を減点する */
+  careModel?: CareModel;
 }
 
 export interface Conflict {
@@ -27,13 +30,25 @@ export interface Conflict {
 }
 
 export type SolveResult =
-  | { status: "ok"; optimal: boolean; penalty: number; seconds: number; cells: ScheduleCells }
+  | { status: "ok"; optimal: boolean; penalty: number; shortage?: number; seconds: number; cells: ScheduleCells }
   | { status: "infeasible"; seconds: number; conflicts: Conflict[] }
   | { status: "timeout"; seconds: number }
   | { status: "error"; message: string };
 
 export function buildSolveRequest(input: SolveInput) {
-  const { period, staff, units, requests, fixed, settings } = input;
+  const { period, staff, units, requests, fixed, settings, careModel } = input;
+  const slots = daySlots(settings);
+  // ユニットごとの必要人数（0.1人単位）。日中の時間帯だけ送る
+  const demand = careModel
+    ? Object.fromEntries(
+        units.map((u) => [
+          u.id,
+          Array.from({ length: period.daysInMonth }, (_, i) =>
+            slots.map((minute) => Math.round(requiredStaff(careModel, u, weekdayOf(period, i + 1), minute) * 10)),
+          ),
+        ]),
+      )
+    : undefined;
   return {
     days: period.daysInMonth,
     weekdays: Array.from({ length: period.daysInMonth }, (_, i) => weekdayOf(period, i + 1)),
@@ -68,6 +83,7 @@ export function buildSolveRequest(input: SolveInput) {
       maxConsecutive: settings.maxConsecutive,
       targetDaysTolerance: settings.targetDaysTolerance,
     },
+    demand,
   };
 }
 
