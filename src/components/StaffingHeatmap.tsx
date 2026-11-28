@@ -17,7 +17,7 @@ import {
 import { weekdayLabel, weekdayOf } from "@/lib/period";
 import { formatMinutes } from "@/lib/rules";
 import { errorMessage } from "@/lib/remote";
-import { loadSchedule } from "@/lib/schedule-store";
+import { loadDraft, loadSchedule } from "@/lib/schedule-store";
 import type { ScheduleCells } from "@/lib/shifts";
 
 const levelClass: Record<Level, string> = {
@@ -37,6 +37,7 @@ const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 export default function StaffingHeatmap({ ctx }: { ctx: AdminContext }) {
   const { period, staff, units } = ctx;
   const [cells, setCells] = useState<ScheduleCells | null>(null);
+  const [fromDraft, setFromDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<string>("all");
   const [view, setView] = useState<"month" | "week">("month");
@@ -48,7 +49,12 @@ export default function StaffingHeatmap({ ctx }: { ctx: AdminContext }) {
 
   useEffect(() => {
     loadSchedule(period.key)
-      .then((s) => setCells(s.cells))
+      .then((s) => {
+        // 勤務表の画面で保存前の変更があれば、そちらで表示する
+        const draft = loadDraft(period.key);
+        setFromDraft(draft !== null);
+        setCells(draft ?? s.cells);
+      })
       .catch((e) => setError(`勤務表を読み込めませんでした: ${errorMessage(e)}`));
   }, [period.key]);
 
@@ -101,6 +107,13 @@ export default function StaffingHeatmap({ ctx }: { ctx: AdminContext }) {
           1日の朝は前月の夜勤者が分からないので「–」にしています。
         </p>
       </div>
+
+      {fromDraft && (
+        <p className="rounded-lg bg-warn px-3 py-2 text-sm text-warn-ink">
+          勤務表に保存していない変更があるので、変更後の勤務表で表示しています。
+          <Link href="/admin/schedule" className="underline">勤務表の画面</Link>で「保存する」を押すと確定します。
+        </p>
+      )}
 
       {!filled && (
         <p className="rounded-lg bg-warn px-3 py-2 text-sm text-warn-ink">

@@ -69,3 +69,28 @@ function sanitize(value: unknown): ScheduleCells {
   });
   return result;
 }
+
+/**
+ * 保存前の下書き。
+ * 勤務表を直すたびにこのブラウザに書いておき、タブを移ったり閉じたりしても作業が消えないようにする。
+ * 「保存する」を押したら消す。
+ */
+const DRAFT_PREFIX = "work-schedule:draft:";
+
+export function loadDraft(period: string): ScheduleCells | null {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_PREFIX + period);
+    return raw ? sanitize(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeDraft(period: string, cells: ScheduleCells | null) {
+  try {
+    if (cells) window.localStorage.setItem(DRAFT_PREFIX + period, JSON.stringify(cells));
+    else window.localStorage.removeItem(DRAFT_PREFIX + period);
+  } catch {
+    // 書けなくても画面はそのまま使える（ページを閉じるときの確認は残る）
+  }
+}

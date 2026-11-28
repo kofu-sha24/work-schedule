@@ -7,7 +7,7 @@ import { groupName, groupOrder } from "@/lib/demo-data";
 import { formatDateTime, weekdayLabel, weekdayOf } from "@/lib/period";
 import { checkSchedule, countShift, coverageBySlot, defaultSettings, fullTimeEquivalent, workDays, type Issue } from "@/lib/rules";
 import { buildSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule";
-import { loadSchedule, saveSchedule } from "@/lib/schedule-store";
+import { loadDraft, loadSchedule, saveSchedule, storeDraft } from "@/lib/schedule-store";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "@/lib/shifts";
 import { errorMessage } from "@/lib/remote";
 import { requestAutoSchedule, type SolveResult } from "@/lib/solve-client";
@@ -58,6 +58,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
   const [solving, setSolving] = useState(false);
   const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
   const [undo, setUndo] = useState<ScheduleCells | null>(null);
+  const [savedCells, setSavedCells] = useState<ScheduleCells>({});
 
   function setLocks(next: Locks) {
     setLocksState(next);
@@ -70,10 +71,19 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
     loadSchedule(period.key)
       .then((s) => {
         if (cancelled) return;
-        setCells(s.cells);
         setLocksState(loadLocks(period.key));
         setSavedAt(s.updatedAt);
-        setDirty(false);
+        setSavedCells(s.cells);
+        // 保存していない下書きがあれば、そちらを開く
+        const draft = loadDraft(period.key);
+        if (draft) {
+          setCells(draft);
+          setDirty(true);
+          setMessage("保存していない変更を開きました。");
+        } else {
+          setCells(s.cells);
+          setDirty(false);
+        }
         setStatus("ready");
       })
       .catch((e) => {
@@ -139,6 +149,17 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
     setCells(next);
     setDirty(true);
     setMessage(null);
+    storeDraft(period.key, next);
+  }
+
+  function discardDraft() {
+    if (!window.confirm("保存していない変更を捨てて、最後に保存した勤務表に戻します。よろしいですか？")) return;
+    storeDraft(period.key, null);
+    setCells(savedCells);
+    setDirty(false);
+    setUndo(null);
+    setSolveResult(null);
+    setMessage("最後に保存した勤務表に戻しました。");
   }
 
   function applyTool(staffId: string, day: number) {
@@ -222,7 +243,9 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
     try {
       const at = await saveSchedule(period.key, cells);
       setSavedAt(at);
+      setSavedCells(cells);
       setDirty(false);
+      storeDraft(period.key, null);
       setMessage("保存しました。");
     } catch (e) {
       setMessage(`保存できませんでした: ${errorMessage(e)}`);
@@ -351,6 +374,14 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           <span className="text-xs text-muted" aria-live="polite">
             {message ?? (savedAt ? `最終保存 ${formatDateTime(savedAt)}` : "まだ保存していません")}
           </span>
+          {dirty && (
+            <>
+              <span className="text-xs text-warn-ink">保存していない変更があります（このブラウザには残ります）</span>
+              <button type="button" onClick={discardDraft} className="text-xs text-accent underline">
+                変更を捨てる
+              </button>
+            </>
+          )}
         </div>
       </section>
 
