@@ -41,4 +41,7 @@ export interface Schedule {
   period: string;
   cells: ScheduleCells;
   updatedAt: string | null;
+  /** 職員に公開した内容と日時。公開していなければ null */
+  publishedCells: ScheduleCells | null;
+  publishedAt: string | null;
 }

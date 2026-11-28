@@ -6,6 +6,8 @@ import { submitByAdmin } from "@/lib/remote";
 import { demoFacility, groupName, groupOrder } from "@/lib/demo-data";
 import { formatDate, formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
 import { buildSampleRequests } from "@/lib/sample-requests";
+import { buildPastSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule";
+import { previousPeriods, storePastSchedulesForDemo } from "@/lib/schedule-store";
 import { replaceAllRequests, saveRequest } from "@/lib/storage";
 import type { ShiftRequest, Staff } from "@/lib/types";
 import AdminGate, { type AdminContext, type AdminMode } from "./AdminGate";
@@ -378,6 +380,7 @@ export function CopyButton({ text, label, small }: { text: string; label: string
 
 function DemoControls({ period }: { period: Period }) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pastNote, setPastNote] = useState<string | null>(null);
   return (
     <section className="space-y-2 rounded-xl border border-dashed border-line p-4">
       <h2 className="text-sm font-bold">デモ用の操作</h2>
@@ -392,6 +395,18 @@ function DemoControls({ period }: { period: Period }) {
           className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white"
         >
           サンプルの提出データを入れる
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const periods = previousPeriods(period, 5);
+            storePastSchedulesForDemo(periods.map((p) => ({ period: p, cells: buildPastSampleSchedule(demoFacility.staff, p, demoRotationOffsets) })));
+            const first = periods[periods.length - 1];
+            setPastNote(`${first.year}年${first.month}月〜${periods[0].month}月の勤務表を入れました。公平性の画面で「直近3か月」「直近6か月」を選ぶと、合計で比べられます。`);
+          }}
+          className="rounded-lg border border-accent px-4 py-2 text-sm font-bold text-accent"
+        >
+          前の月のサンプル勤務表を入れる
         </button>
         {confirmClear ? (
           <button
@@ -414,6 +429,11 @@ function DemoControls({ period }: { period: Period }) {
           </button>
         )}
       </div>
+      {pastNote && (
+        <p className="text-xs text-ok-ink" role="status">
+          {pastNote}
+        </p>
+      )}
     </section>
   );
 }

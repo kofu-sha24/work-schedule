@@ -86,6 +86,61 @@ export function computeFairness(cells: ScheduleCells, staff: Staff[], requests: 
     };
   });
 
+  return summarize(rows);
+}
+
+/** 平均から2回以上多い・少ないときに印を付ける */
+export const FAIRNESS_GAP = 2;
+
+export function gapOf(value: number, average: number): "high" | "low" | null {
+  if (value - average >= FAIRNESS_GAP) return "high";
+  if (average - value >= FAIRNESS_GAP) return "low";
+  return null;
+}
+
+/** 何か月かまとめて見るときの、1か月分の勤務表 */
+export interface MonthCells {
+  period: Period;
+  cells: ScheduleCells;
+}
+
+/** まとめて見る月数の選択肢 */
+export const FAIRNESS_WINDOWS = [1, 3, 6] as const;
+export type FairnessWindow = (typeof FAIRNESS_WINDOWS)[number];
+
+/**
+ * 何か月かの勤務表をまとめて集計する。
+ * 回数は合計し、最長の連勤は月ごとの最長のうち一番長いもの（月をまたぐ連勤は数えない）。
+ * 希望休は対象月（months の最後）の分だけを数える（前の月の希望は読み込まないため）。
+ */
+export function computeFairnessOverMonths(
+  months: MonthCells[],
+  staff: Staff[],
+  requests: Record<string, ShiftRequest>,
+): FairnessSummary {
+  const last = months.length - 1;
+  const summaries = months.map((m, i) => computeFairness(m.cells, staff, i === last ? requests : {}, m.period));
+  const rows = staff.map((s, idx): FairnessRow => {
+    const per = summaries.map((sum) => sum.rows[idx]);
+    const total = (key: "workDays" | "nights" | "weekends" | "early" | "late") => per.reduce((a, r) => a + r[key], 0);
+    return {
+      staffId: s.id,
+      workDays: total("workDays"),
+      targetDays: s.targetDays * months.length,
+      nights: total("nights"),
+      weekends: total("weekends"),
+      early: total("early"),
+      late: total("late"),
+      longestStreak: Math.max(0, ...per.map((r) => r.longestStreak)),
+      wishes: per[last]?.wishes ?? 0,
+      wishesGranted: per[last]?.wishesGranted ?? 0,
+      isPeer: isFairnessPeer(s),
+    };
+  });
+  return summarize(rows);
+}
+
+function summarize(rows: FairnessRow[]): FairnessSummary {
   const peers = rows.filter((r) => r.isPeer);
   const avg = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
   const range = (values: number[]): [number, number] => (values.length ? [Math.min(...values), Math.max(...values)] : [0, 0]);
@@ -101,11 +156,44 @@ export function computeFairness(cells: ScheduleCells, staff: Staff[], requests: 
   };
 }
 
-/** 平均から2回以上多い・少ないときに印を付ける */
-export const FAIRNESS_GAP = 2;
+/** 前の月までの持ち越し。平均より多かった回数（少なければマイナス） */
+export interface Carry {
+  nights: number;
+  weekends: number;
+}
 
-export function gapOf(value: number, average: number): "high" | "low" | null {
-  if (value - average >= FAIRNESS_GAP) return "high";
-  if (average - value >= FAIRNESS_GAP) return "low";
-  return null;
+/**
+ * 1か月で取り戻す回数の上限。
+ * 取り戻しきれない人がいると「最大と最小の差」の減点がどう組んでも変わらなくなり、ほかの人をそろえる手がかりまで消えてしまう。
+ * 残った偏りは、次の月にまた持ち越して少しずつ取り戻す。
+ */
+export const CARRY_LIMIT = 2;
+
+/**
+ * 前の月までに、夜勤と土日の出勤が同じ立場の人の平均よりどれだけ多かったか（少なかったか）を数える。
+ * 月ごとに「その月に勤務表がある同じ立場の人」の平均と比べて足し合わせるので、途中で入った人も不利にならない。
+ * 自動作成は、これを足した回数がそろうように組む。
+ */
+export function computeCarry(past: MonthCells[], staff: Staff[]): Record<string, Carry> {
+  const sums: Record<string, Carry> = {};
+  past.forEach((m) => {
+    const summary = computeFairness(m.cells, staff, {}, m.period);
+    const present = summary.rows.filter((r) => r.isPeer && Object.keys(m.cells[r.staffId] ?? {}).length > 0);
+    if (present.length < 2) return;
+    const nightAvg = present.reduce((a, r) => a + r.nights, 0) / present.length;
+    const weekendAvg = present.reduce((a, r) => a + r.weekends, 0) / present.length;
+    present.forEach((r) => {
+      const c = (sums[r.staffId] ??= { nights: 0, weekends: 0 });
+      c.nights += r.nights - nightAvg;
+      c.weekends += r.weekends - weekendAvg;
+    });
+  });
+  // 0.5 はプラスもマイナスも0から遠いほうへ丸める（多い人と少ない人を同じ幅で扱う）
+  const clamp = (v: number) => Math.max(-CARRY_LIMIT, Math.min(CARRY_LIMIT, Math.sign(v) * Math.round(Math.abs(v))));
+  const result: Record<string, Carry> = {};
+  Object.entries(sums).forEach(([id, c]) => {
+    const carry = { nights: clamp(c.nights), weekends: clamp(c.weekends) };
+    if (carry.nights !== 0 || carry.weekends !== 0) result[id] = carry;
+  });
+  return result;
 }

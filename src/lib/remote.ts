@@ -1,5 +1,7 @@
 "use client";
 
+import { makePeriod } from "./period";
+import { sanitizeRow, type PublishedShifts } from "./schedule-store";
 import { getSupabase } from "./supabase";
 import type { DayRequest, Employment, Qualification, Role, ShiftRequest, Staff } from "./types";
 
@@ -157,4 +159,15 @@ export function errorMessage(error: unknown): string {
     return message;
   }
   return "エラーが起きました。時間をおいてもう一度お試しください。";
+}
+
+/** 専用URLの持ち主の、公開済みの勤務（今月以降）を返す */
+export async function fetchPublishedShiftsByToken(token: string): Promise<PublishedShifts[]> {
+  const { data, error } = await getSupabase().rpc("get_published_shifts", { p_token: token });
+  if (error) throw error;
+  return ((data as Record<string, unknown>[] | null) ?? []).flatMap((row) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(row.period as string);
+    if (!m) return [];
+    return [{ period: makePeriod(Number(m[1]), Number(m[2])), shifts: sanitizeRow(row.shifts), publishedAt: row.published_at as string }];
+  });
 }

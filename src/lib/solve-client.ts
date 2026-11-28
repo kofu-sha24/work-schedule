@@ -1,6 +1,7 @@
 import type { Period } from "./period";
 import { weekdayOf } from "./period";
 import { requiredStaff, type CareModel } from "./care-demand";
+import type { Carry } from "./fairness";
 import { daySlots, type RuleSettings } from "./rules";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
 import type { ShiftRequest, Staff, Unit } from "./types";
@@ -19,6 +20,8 @@ export interface SolveInput {
   settings: RuleSettings;
   /** 介助の量から出す必要人数。渡すと、必要人数を下回る時間帯を減点する */
   careModel?: CareModel;
+  /** 前の月までの持ち越し（夜勤・土日の出勤が平均より何回多かったか）。渡すと、何か月かを通してそろうように組む */
+  carry?: Record<string, Carry>;
 }
 
 export interface Conflict {
@@ -37,7 +40,7 @@ export type SolveResult =
   | { status: "error"; message: string };
 
 export function buildSolveRequest(input: SolveInput) {
-  const { period, staff, units, requests, fixed, settings, careModel } = input;
+  const { period, staff, units, requests, fixed, settings, careModel, carry } = input;
   const slots = daySlots(settings);
   // ユニットごとの必要人数（0.1人単位）。日中の時間帯だけ送る
   const demand = careModel
@@ -85,6 +88,7 @@ export function buildSolveRequest(input: SolveInput) {
       targetDaysTolerance: settings.targetDaysTolerance,
     },
     demand,
+    carry: carry ? Object.fromEntries(Object.entries(carry).filter(([id]) => staff.some((s) => s.id === id))) : undefined,
   };
 }
 

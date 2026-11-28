@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ortools.sat.python import cp_model
@@ -62,6 +62,8 @@ class Problem:
     settings: dict[str, int]
     # ユニットごとの必要人数（0.1人単位の整数）。demand[unitId][日-1][時間帯] 。時間帯は settings の日中の区切り
     demand: dict[str, list[list[int]]] | None = None
+    # 前の月までの持ち越し。夜勤・土日の出勤が、同じ立場の人の平均より何回多かったか（少なければマイナス）
+    carry: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 def _int(value: Any, name: str, low: int, high: int) -> int:
@@ -177,7 +179,22 @@ def parse_problem(data: Any) -> Problem:
         shifts=shifts,
         settings=settings,
         demand=demand,
+        carry=_carry(data.get("carry"), staff_ids),
     )
+
+
+def _carry(raw: Any, staff_ids: set[str]) -> dict[str, dict[str, int]]:
+    """前の月までの持ち越しを確かめる。なければ空"""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise InputError("carry の形が正しくありません")
+    result: dict[str, dict[str, int]] = {}
+    for staff_id, c in raw.items():
+        if staff_id not in staff_ids or not isinstance(c, dict):
+            raise InputError("carry の形が正しくありません")
+        result[staff_id] = {k: _int(c.get(k, 0), "carry", -31, 31) for k in ("nights", "weekends")}
+    return result
 
 
 def _demand(raw: Any, days: int, slot_count: int, unit_ids: set[str]) -> dict[str, list[list[int]]] | None:
@@ -216,6 +233,8 @@ class _Builder:
         self.switches: list[tuple[cp_model.IntVar, dict[str, Any]]] = []
         self.penalties: list[Any] = []
         self.shortages: list[Any] = []
+        # 10倍せずにそのまま足す減点（人数倍した細かい単位で数えるもの）
+        self.fine_penalties: list[Any] = []
         # 結果の報告用（必要人数, その時間にいる人の変数）
         self.demand_checks: list[tuple[int, list[Any]]] = []
 
@@ -335,17 +354,19 @@ class _Builder:
         if capable and total_target > 0:
             for s in capable:
                 share = round(st["nightMin"] * D * s["targetDays"] / total_target)
-                n = sum(x[s["id"], d, "night"] for d in range(1, D + 1))
-                over = m.NewIntVar(0, D, "")
+                # 前の月までに多かった人は、その分を引いた回数に近づける
+                n = sum(x[s["id"], d, "night"] for d in range(1, D + 1)) + p.carry.get(s["id"], {}).get("nights", 0)
+                over = m.NewIntVar(0, 2 * D, "")
                 m.Add(over >= n - share - 1)
                 m.Add(over >= share - 1 - n)
                 self.penalties.append(W["nightShare"] * over)
 
         night_staff = [s["id"] for s in p.staff if s["canNightShift"] and s["employment"] == "常勤" and s["role"] == ROTATING_ROLE]
         if len(night_staff) >= 2:
-            counts = [sum(x[i, d, "night"] for d in range(1, D + 1)) for i in night_staff]
-            hi = m.NewIntVar(0, D, "")
-            lo = m.NewIntVar(0, D, "")
+            # 回数は、前の月までの持ち越しを足してから比べる（何か月かを通してそろえる）
+            counts = [sum(x[i, d, "night"] for d in range(1, D + 1)) + p.carry.get(i, {}).get("nights", 0) for i in night_staff]
+            hi = m.NewIntVar(-D, 2 * D, "")
+            lo = m.NewIntVar(-D, 2 * D, "")
             m.AddMaxEquality(hi, counts)
             m.AddMinEquality(lo, counts)
             self.penalties.append(W["nightFairness"] * (hi - lo))
@@ -353,12 +374,27 @@ class _Builder:
             # 土日の出勤（明けは数えない）も、同じ立場の人どうしでなるべくそろえる
             weekend_days = [d for d in range(1, D + 1) if p.weekdays[d - 1] in (0, 6)]
             if weekend_days:
-                wcounts = [sum(x[i, d, k] for d in weekend_days for k in ("early", "day", "late", "night")) for i in night_staff]
-                whi = m.NewIntVar(0, D, "")
-                wlo = m.NewIntVar(0, D, "")
+                wcounts = [
+                    sum(x[i, d, k] for d in weekend_days for k in ("early", "day", "late", "night")) + p.carry.get(i, {}).get("weekends", 0)
+                    for i in night_staff
+                ]
+                whi = m.NewIntVar(-D, 2 * D, "")
+                wlo = m.NewIntVar(-D, 2 * D, "")
                 m.AddMaxEquality(whi, wcounts)
                 m.AddMinEquality(wlo, wcounts)
                 self.penalties.append(W["weekendFairness"] * (whi - wlo))
+                # 前の月からの持ち越しがあるときは、一人ひとりの「持ち越しを足した回数」の平均からのずれも少し減点する。
+                # 最大と最小の差だけだと端の人しか動かす手がかりがなく、持ち越しが多い月はそろわなかった。
+                # 平均を整数で扱うため人数倍して数える（1人分のずれ1日 = 人数点）。
+                # 持ち越しがない月に入れると、時間内に希望休を守りきれないことがあったので、入れない
+                if any(p.carry.get(i, {}).get("weekends", 0) for i in night_staff):
+                    N = len(night_staff)
+                    total_w = sum(wcounts)
+                    for w in wcounts:
+                        dev = m.NewIntVar(0, 4 * N * D, "")
+                        m.Add(dev >= N * w - total_w)
+                        m.Add(dev >= total_w - N * w)
+                        self.fine_penalties.append(dev)
 
         # 介助の量から出した必要人数（なるべく守る）
         if p.demand:
@@ -375,7 +411,7 @@ class _Builder:
                         self.shortages.append(short)
                         self.demand_checks.append((need, present))
 
-        m.Minimize(10 * sum(self.penalties) + SHORTAGE_WEIGHT_PER_TENTH * sum(self.shortages))
+        m.Minimize(10 * sum(self.penalties) + sum(self.fine_penalties) + SHORTAGE_WEIGHT_PER_TENTH * sum(self.shortages))
 
     def _presence(self, members: list[str], d: int, minute: int) -> list[Any]:
         """その時間にいる人を表す変数の一覧（前日の夜勤の続きも含む）"""
