@@ -74,6 +74,10 @@ npm run dev
 
 ブラウザで http://localhost:3000 を開きます。管理者画面の「サンプルの提出データを入れる」を押すと、職員の約7割が提出済みの状態を試せます。
 
+## 設計判断
+
+なぜこう作ったかは [docs/design-decisions.md](docs/design-decisions.md) にまとめています。
+
 ## ディレクトリ構成
 
 ```
