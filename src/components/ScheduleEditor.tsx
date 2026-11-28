@@ -655,15 +655,13 @@ function SolveResultPanel({ result, period, onClose }: { result: SolveResult; pe
             <ul className="list-disc space-y-0.5 pl-5">
               {result.conflicts.map((c, i) => (
                 <li key={i}>
-                  <span className="font-bold">
-                    {period.month}月{c.day}日
-                  </span>{" "}
+                  <span className="font-bold">{c.day ? `${period.month}月${c.day}日` : `${period.month}月全体`}</span>{" "}
                   {c.message}
                 </li>
               ))}
             </ul>
             <p>
-              どれか1つをゆるめると組める可能性があります。たとえば、勤務不可の日を本人と相談する、固定したマスを外す、ほかのユニットや遊軍から応援を入れる、などです。
+              どれか1つをゆるめると組める可能性があります。たとえば、勤務不可の日を本人と相談する、固定したマスを外す、ほかのユニットや遊軍から応援を入れる、勤務日数の目安を見直す、などです。
             </p>
           </>
         ) : (

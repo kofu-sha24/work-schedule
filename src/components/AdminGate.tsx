@@ -23,6 +23,8 @@ export interface AdminContext {
   units: Unit[];
   requests: Record<string, ShiftRequest>;
   mode: AdminMode;
+  /** データを読み直す（本番モード）。デモモードでは自動で反映されるので何もしない */
+  reload: () => void;
 }
 
 type Render = (ctx: AdminContext) => React.ReactNode;
@@ -47,9 +49,10 @@ function AdminTabs() {
     { href: "/admin", label: "提出状況" },
     { href: "/admin/schedule", label: "勤務表" },
     { href: "/admin/heatmap", label: "手薄な時間帯" },
+    { href: "/admin/fairness", label: "公平性" },
   ];
   return (
-    <nav className="flex gap-1 border-b border-line" aria-label="管理者メニュー">
+    <nav className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-surface p-1.5 shadow-sm sm:grid-cols-4" aria-label="管理者メニュー">
       {tabs.map((t) => {
         const active = pathname === t.href;
         return (
@@ -57,8 +60,8 @@ function AdminTabs() {
             key={t.href}
             href={t.href}
             aria-current={active ? "page" : undefined}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-bold ${
-              active ? "border-accent text-accent" : "border-transparent text-muted hover:text-foreground"
+            className={`rounded-lg px-3 py-2.5 text-center text-base font-bold transition-colors ${
+              active ? "bg-accent text-white shadow" : "text-foreground hover:bg-background"
             }`}
           >
             {t.label}
@@ -90,6 +93,7 @@ function DemoAdmin({ render }: { render: Render }) {
         units: demoFacility.units,
         requests,
         mode: { kind: "demo", shareUrl: `${origin}/request` },
+        reload: () => {},
       })}
     </>
   );
@@ -183,6 +187,7 @@ function RemoteAdmin({ render }: { render: Render }) {
           units: demoFacility.units,
           requests: data.requests,
           mode: { kind: "remote", origin, tokens },
+          reload: load,
         })}
     </div>
   );

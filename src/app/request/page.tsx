@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { demoFacility, groupName, groupOrder } from "@/lib/demo-data";
 
-export const metadata = { title: "希望を出す | 勤務表づくり" };
+export const metadata = { title: "希望を出す" };
 
 const remoteMode = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,

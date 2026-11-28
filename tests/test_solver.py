@@ -139,6 +139,44 @@ def test_demand_reduces_understaffed_time():
     assert tuned["shortage"] * 10 == pytest.approx(shortage(DEMO, tuned["cells"]))
 
 
+def test_nights_and_weekends_are_shared_fairly():
+    # 本番と同じ制限時間で解く（短いと土日の差を詰め切れないことがある）
+    result = solve(parse_problem(DEMO), time_limit=9)
+    cells = result["cells"]
+    peers = [s["id"] for s in DEMO["staff"] if s["role"] == "介護職員" and s["employment"] == "常勤" and s["canNightShift"]]
+    nights = [sum(v == "night" for v in cells[i].values()) for i in peers]
+    weekends = [
+        sum(1 for d, v in cells[i].items() if DEMO["weekdays"][int(d) - 1] in (0, 6) and v in ("early", "day", "late", "night"))
+        for i in peers
+    ]
+    # 夜勤に入る常勤の介護職員どうしで、夜勤の回数の差は3回まで、土日の出勤の差は5日まで。
+    # 勤務日数の上限を必ず守るようにしてから、土日の差は解くたびに4〜5日でゆれる（設計判断30）
+    assert max(nights) - min(nights) <= 3, nights
+    assert max(weekends) - min(weekends) <= 5, weekends
+
+
+def work_days(cells, staff_id):
+    return sum(SHIFTS[v]["isWorkDay"] for v in cells[staff_id].values())
+
+
+def test_work_days_never_exceed_target_plus_tolerance():
+    result = solve(parse_problem(DEMO), time_limit=6)
+    tol = DEMO["settings"]["targetDaysTolerance"]
+    # 非常勤の人を含め、勤務日数は「目安＋許容幅」を超えない（以前は目安12日の人が19日になっていた）
+    for s in DEMO["staff"]:
+        assert work_days(result["cells"], s["id"]) <= s["targetDays"] + tol, s["name"]
+
+
+def test_conflicts_name_the_work_day_limit():
+    data = copy.deepcopy(DEMO)
+    # 目安10日の人に、上限の12日を超える13日分の日勤を固定する
+    data["fixed"] = {"s08": {str(d): "day" for d in range(1, 14)}}
+    result = solve(parse_problem(data), time_limit=6)
+    assert result["status"] == "infeasible"
+    kinds = {(c["kind"], c["staffId"]) for c in result["conflicts"]}
+    assert ("workDaysMax", "s08") in kinds
+
+
 @pytest.mark.parametrize(
     "change",
     [

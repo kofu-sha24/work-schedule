@@ -1,23 +1,102 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { RequestEditor } from "@/components/RequestForm";
+import { submitByAdmin } from "@/lib/remote";
 import { demoFacility, groupName, groupOrder } from "@/lib/demo-data";
 import { formatDate, formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
 import { buildSampleRequests } from "@/lib/sample-requests";
-import { replaceAllRequests } from "@/lib/storage";
+import { replaceAllRequests, saveRequest } from "@/lib/storage";
 import type { ShiftRequest, Staff } from "@/lib/types";
-import AdminGate, { type AdminMode } from "./AdminGate";
+import AdminGate, { type AdminContext, type AdminMode } from "./AdminGate";
 
 export default function AdminDashboard() {
   return (
     <AdminGate>
-      {(ctx) => (
-        <div className="space-y-6">
-          <Dashboard period={ctx.period} staff={ctx.staff} requests={ctx.requests} mode={ctx.mode} />
-          {ctx.mode.kind === "demo" && <DemoControls period={ctx.period} />}
-        </div>
-      )}
+      {(ctx) => <DashboardPage ctx={ctx} />}
     </AdminGate>
+  );
+}
+
+function DashboardPage({ ctx }: { ctx: AdminContext }) {
+  const [proxyId, setProxyId] = useState<string>("");
+  const proxyRef = useRef<HTMLElement>(null);
+  function openProxy(staffId: string) {
+    setProxyId(staffId);
+    // 入力欄までスクロールする
+    setTimeout(() => proxyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  }
+  return (
+    <div className="space-y-6">
+      <Dashboard period={ctx.period} staff={ctx.staff} requests={ctx.requests} mode={ctx.mode} onProxy={openProxy} />
+      <ProxyRequest ctx={ctx} staffId={proxyId} onSelect={setProxyId} sectionRef={proxyRef} />
+      {ctx.mode.kind === "demo" && <DemoControls period={ctx.period} />}
+    </div>
+  );
+}
+
+/**
+ * 管理者が職員の代わりに希望を入れる。
+ * 電話や口頭で聞いた希望を入れる想定。入れた希望は「管理者が入力」と記録する。
+ */
+function ProxyRequest({
+  ctx,
+  staffId,
+  onSelect,
+  sectionRef,
+}: {
+  ctx: AdminContext;
+  staffId: string;
+  onSelect: (id: string) => void;
+  sectionRef: React.RefObject<HTMLElement | null>;
+}) {
+  const { period, staff, requests, mode, reload } = ctx;
+  const target = staff.find((s) => s.id === staffId);
+  return (
+    <section ref={sectionRef} className="scroll-mt-4 space-y-3 rounded-xl border border-line bg-surface p-4">
+      <h2 className="font-bold">希望を代わりに入れる</h2>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        職員
+        <select
+          value={staffId}
+          onChange={(e) => onSelect(e.target.value)}
+          className="rounded-lg border border-line bg-background px-2 py-1.5"
+        >
+          <option value="">選んでください</option>
+          {groupOrder.map((g) => (
+            <optgroup key={g} label={groupName(g)}>
+              {staff
+                .filter((s) => s.unitId === g)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {requests[s.id]?.submittedAt ? "（提出済み）" : "（未提出）"}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {target && (
+        <RequestEditor
+          key={target.id}
+          staff={target}
+          period={period}
+          saved={requests[target.id]}
+          asAdmin
+          onSubmit={async (days, comment) => {
+            if (mode.kind === "demo") {
+              const submittedAt = new Date().toISOString();
+              saveRequest({ staffId: target.id, period: period.key, days, comment, submittedAt, enteredBy: "admin" });
+              return submittedAt;
+            }
+            const at = await submitByAdmin(target.id, period.key, days, comment);
+            reload();
+            return at;
+          }}
+        />
+      )}
+    </section>
   );
 }
 
@@ -29,11 +108,13 @@ function Dashboard({
   staff,
   requests,
   mode,
+  onProxy,
 }: {
   period: Period;
   staff: Staff[];
   requests: Record<string, ShiftRequest>;
   mode: AdminMode;
+  onProxy: (staffId: string) => void;
 }) {
   const urlOf = (id: string) => (mode.kind === "remote" ? `${mode.origin}/r/${mode.tokens[id]}` : "");
   const submitted = staff.filter((s) => requests[s.id]?.submittedAt);
@@ -184,6 +265,7 @@ function Dashboard({
                 <th className="whitespace-nowrap px-3 py-2 text-right">勤務不可</th>
                 <th className="whitespace-nowrap px-3 py-2 text-right">夜勤不可</th>
                 <th className="whitespace-nowrap px-3 py-2">伝えたいこと</th>
+                <th className="whitespace-nowrap px-3 py-2">代わりに入れる</th>
                 {mode.kind === "remote" && <th className="whitespace-nowrap px-3 py-2">専用URL</th>}
               </tr>
             </thead>
@@ -206,7 +288,12 @@ function Dashboard({
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           {done ? (
-                            <span className="text-ok-ink">提出済み {formatDateTime(r!.submittedAt!)}</span>
+                            <span className="text-ok-ink">
+                              提出済み {formatDateTime(r!.submittedAt!)}
+                              {r!.enteredBy === "admin" && (
+                                <span className="ml-1 rounded bg-off px-1 text-xs text-off-ink">管理者が入力</span>
+                              )}
+                            </span>
                           ) : (
                             <span className="text-ng-ink">未提出</span>
                           )}
@@ -217,6 +304,15 @@ function Dashboard({
                         </td>
                         <td className="px-3 py-2 text-right">{done ? kinds.filter((k) => k === "noNight").length : "-"}</td>
                         <td className="px-3 py-2 text-muted">{r?.comment}</td>
+                        <td className="px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() => onProxy(s.id)}
+                            className="whitespace-nowrap rounded-lg border border-accent px-2 py-1 text-xs font-bold text-accent"
+                          >
+                            入れる
+                          </button>
+                        </td>
                         {mode.kind === "remote" && (
                           <td className="px-3 py-2">
                             <CopyButton text={urlOf(s.id)} label="コピー" small />

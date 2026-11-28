@@ -25,7 +25,7 @@ export default function RequestForm({ staff }: { staff: Staff }) {
   const requests = useRequests(period?.key ?? "");
   if (!period) return <p className="text-muted">読み込み中…</p>;
   return (
-    <Editor
+    <RequestEditor
       key={period.key}
       staff={staff}
       period={period}
@@ -85,7 +85,7 @@ export function TokenRequestForm({ token }: { token: string }) {
     return <p className="rounded-lg bg-ng p-3 text-sm text-ng-ink">{state.message}</p>;
   }
   return (
-    <Editor
+    <RequestEditor
       key={period.key}
       staff={state.staff}
       period={period}
@@ -95,17 +95,21 @@ export function TokenRequestForm({ token }: { token: string }) {
   );
 }
 
-function Editor({
+/** 希望の入力画面。職員の画面と、管理者が代わりに入れる画面で共通に使う */
+export function RequestEditor({
   staff,
   period,
   saved,
   backLink,
+  asAdmin = false,
   onSubmit,
 }: {
   staff: EditorStaff;
   period: Period;
   saved?: ShiftRequest;
   backLink?: { href: string; label: string };
+  /** 管理者が代わりに入れるときは true（締切の案内を出さず、文言を変える） */
+  asAdmin?: boolean;
   /** 提出して、提出日時（ISO文字列）を返す。失敗したら例外を投げる */
   onSubmit: (days: Record<number, DayRequest>, comment: string) => Promise<string>;
 }) {
@@ -166,16 +170,28 @@ function Editor({
             {backLink.label}
           </Link>
         )}
-        <h1 className="text-xl font-bold">
-          {period.year}年{period.month}月の希望
-        </h1>
+        {asAdmin ? (
+          <h2 className="text-xl font-bold">
+            {staff.name}さんの{period.month}月の希望を代わりに入れる
+          </h2>
+        ) : (
+          <h1 className="text-xl font-bold">
+            {period.year}年{period.month}月の希望
+          </h1>
+        )}
         <p className="text-sm text-muted">
           {staff.name}（{groupName(staff.unitId)}・{staff.employment}）
         </p>
-        <p className={`text-sm ${pastDeadline ? "text-ng-ink" : "text-muted"}`}>
-          締切: {formatDate(period.deadline)}
-          {pastDeadline && "（締切を過ぎています。管理者に連絡してください）"}
-        </p>
+        {asAdmin ? (
+          <p className="rounded-lg bg-off px-3 py-2 text-sm text-off-ink">
+            電話や口頭で聞いた希望を、管理者が代わりに入れます。「管理者が入力」と記録され、本人が専用URLから出し直すと本人の内容で上書きされます。
+          </p>
+        ) : (
+          <p className={`text-sm ${pastDeadline ? "text-ng-ink" : "text-muted"}`}>
+            締切: {formatDate(period.deadline)}
+            {pastDeadline && "（締切を過ぎています。管理者に連絡してください）"}
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -250,11 +266,11 @@ function Editor({
       </p>
 
       <div className="space-y-2">
-        <label htmlFor="comment" className="text-sm font-bold">
+        <label htmlFor={asAdmin ? "admin-comment" : "comment"} className="text-sm font-bold">
           2. 伝えたいこと（任意）
         </label>
         <textarea
-          id="comment"
+          id={asAdmin ? "admin-comment" : "comment"}
           value={comment}
           onChange={(e) => {
             setJustSubmitted(false);
@@ -273,7 +289,7 @@ function Editor({
           disabled={sending || (!dirty && !!submitted)}
           className="w-full rounded-lg bg-accent px-4 py-3 font-bold text-white disabled:opacity-50 sm:w-auto"
         >
-          {sending ? "送信中…" : submitted ? "出し直す" : "提出する"}
+          {sending ? "送信中…" : asAdmin ? "この内容で入れる" : submitted ? "出し直す" : "提出する"}
         </button>
         {error && (
           <p className="rounded-lg bg-ng p-3 text-sm text-ng-ink" role="alert">
@@ -282,7 +298,7 @@ function Editor({
         )}
         {justSubmitted && submitted ? (
           <p className="rounded-lg bg-ok p-3 text-sm text-ok-ink" role="status">
-            提出しました（{formatDateTime(submitted.at)}）。締切までは何度でも出し直せます。
+            {asAdmin ? `入れました（${formatDateTime(submitted.at)}）。` : `提出しました（${formatDateTime(submitted.at)}）。締切までは何度でも出し直せます。`}
           </p>
         ) : submitted ? (
           <p className="text-sm text-muted">
