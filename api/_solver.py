@@ -1,0 +1,399 @@
+"""
+勤務表の自動作成（OR-Tools の CP-SAT ソルバーを使う）。
+
+- 赤のルール（配置基準・勤務不可など）は「必ず守る条件」として入れる。
+- 黄のルール（希望休・連勤など）は「破ると減点」にして、減点の合計が一番少ない表を選ぶ。
+- 組めないときは、どの条件どうしがぶつかっているかを探して返す。
+
+ルールの中身は画面側のチェック（src/lib/rules.ts）と同じにしている。
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from ortools.sat.python import cp_model
+
+SHIFT_CODES = ["early", "day", "late", "night", "after", "off"]
+REQUEST_KINDS = {"off", "unavailable", "noNight"}
+CARE_ROLES = {"介護職員", "看護職員"}
+# 早番・遅番・夜勤に入るのは介護職員だけとする（看護職員とその他の職種は日勤か休み）。
+# ただし管理者が手で固定したマスはこの限りではない
+ROTATING_ROLE = "介護職員"
+
+# 減点の重み。大きいほど優先して守る
+WEIGHTS = {
+    "requestedOff": 20,  # 希望休
+    "noNightDay": 15,  # 夜勤不可の日に夜勤
+    "consecutive": 8,  # 連勤の上限を超える
+    "restAfterNight": 6,  # 夜勤明けの翌日が休みでない
+    "targetDaysOver": 5,  # 勤務日数の目安から許容幅を超えてずれる（1日ごと）
+    "targetDays": 1,  # 勤務日数の目安からのずれ（許容幅の中でも、なるべく目安に近づける）
+    "nightFairness": 3,  # 常勤の夜勤回数の最大と最小の差
+    "extraNight": 2,  # 必要人数より多い夜勤
+    "weekendOther": 1,  # その他の職種の土日勤務
+}
+
+MAX_STAFF = 80
+MAX_UNITS = 12
+
+
+class InputError(ValueError):
+    """入力の形が正しくないとき"""
+
+
+@dataclass
+class Problem:
+    days: int
+    weekdays: list[int]
+    units: list[dict[str, Any]]
+    staff: list[dict[str, Any]]
+    requests: dict[str, dict[int, str]]
+    fixed: dict[str, dict[int, str]]
+    shifts: dict[str, dict[str, Any]]
+    settings: dict[str, int]
+
+
+def _int(value: Any, name: str, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not (low <= value <= high):
+        raise InputError(f"{name} の値が正しくありません")
+    return value
+
+
+def _str(value: Any, name: str, max_len: int = 64) -> str:
+    if not isinstance(value, str) or not (0 < len(value) <= max_len):
+        raise InputError(f"{name} の値が正しくありません")
+    return value
+
+
+def _day_map(raw: Any, name: str, days: int, allowed: set[str], staff_ids: set[str]) -> dict[str, dict[int, str]]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise InputError(f"{name} の形が正しくありません")
+    result: dict[str, dict[int, str]] = {}
+    for staff_id, row in raw.items():
+        if staff_id not in staff_ids or not isinstance(row, dict):
+            raise InputError(f"{name} に知らない職員が入っています")
+        clean: dict[int, str] = {}
+        for day, value in row.items():
+            try:
+                d = int(day)
+            except (TypeError, ValueError):
+                raise InputError(f"{name} の日付が正しくありません") from None
+            if not (1 <= d <= days) or value not in allowed:
+                raise InputError(f"{name} の値が正しくありません")
+            clean[d] = value
+        result[staff_id] = clean
+    return result
+
+
+def parse_problem(data: Any) -> Problem:
+    """画面から届いたJSONを確かめて、Problem にする"""
+    if not isinstance(data, dict):
+        raise InputError("入力の形が正しくありません")
+    days = _int(data.get("days"), "days", 28, 31)
+
+    weekdays = data.get("weekdays")
+    if not isinstance(weekdays, list) or len(weekdays) != days:
+        raise InputError("weekdays の値が正しくありません")
+    weekdays = [_int(w, "weekdays", 0, 6) for w in weekdays]
+
+    units_raw = data.get("units")
+    if not isinstance(units_raw, list) or not (1 <= len(units_raw) <= MAX_UNITS):
+        raise InputError("units の値が正しくありません")
+    units = [{"id": _str(u.get("id"), "units.id"), "name": _str(u.get("name"), "units.name")} for u in units_raw]
+
+    staff_raw = data.get("staff")
+    if not isinstance(staff_raw, list) or not (1 <= len(staff_raw) <= MAX_STAFF):
+        raise InputError("staff の値が正しくありません")
+    staff = []
+    for s in staff_raw:
+        if not isinstance(s, dict):
+            raise InputError("staff の形が正しくありません")
+        staff.append(
+            {
+                "id": _str(s.get("id"), "staff.id"),
+                "name": _str(s.get("name"), "staff.name"),
+                "unitId": _str(s.get("unitId"), "staff.unitId"),
+                "role": _str(s.get("role"), "staff.role"),
+                "employment": _str(s.get("employment"), "staff.employment"),
+                "canNightShift": bool(s.get("canNightShift")),
+                "targetDays": _int(s.get("targetDays"), "staff.targetDays", 0, 31),
+            }
+        )
+    staff_ids = {s["id"] for s in staff}
+    if len(staff_ids) != len(staff):
+        raise InputError("職員のIDが重なっています")
+
+    shifts_raw = data.get("shifts")
+    if not isinstance(shifts_raw, dict) or set(shifts_raw) != set(SHIFT_CODES):
+        raise InputError("shifts の値が正しくありません")
+    shifts: dict[str, dict[str, Any]] = {}
+    for code in SHIFT_CODES:
+        t = shifts_raw[code]
+        start, end = t.get("start"), t.get("end")
+        if (start is None) != (end is None):
+            raise InputError("shifts の時刻が正しくありません")
+        if start is not None:
+            start = _int(start, "shifts.start", 0, 48 * 60)
+            end = _int(end, "shifts.end", start + 1, 48 * 60)
+        shifts[code] = {"start": start, "end": end, "symbol": _str(t.get("symbol"), "shifts.symbol", 4), "isWorkDay": bool(t.get("isWorkDay"))}
+
+    st = data.get("settings")
+    if not isinstance(st, dict):
+        raise InputError("settings の値が正しくありません")
+    settings = {
+        "dayStart": _int(st.get("dayStart"), "dayStart", 0, 24 * 60),
+        "dayEnd": _int(st.get("dayEnd"), "dayEnd", 0, 24 * 60),
+        "slotMinutes": _int(st.get("slotMinutes"), "slotMinutes", 5, 240),
+        "nightMin": _int(st.get("nightMin"), "nightMin", 0, MAX_STAFF),
+        "maxConsecutive": _int(st.get("maxConsecutive"), "maxConsecutive", 1, 31),
+        "targetDaysTolerance": _int(st.get("targetDaysTolerance"), "targetDaysTolerance", 0, 31),
+    }
+    if settings["dayStart"] >= settings["dayEnd"]:
+        raise InputError("dayStart と dayEnd の値が正しくありません")
+
+    return Problem(
+        days=days,
+        weekdays=weekdays,
+        units=units,
+        staff=staff,
+        requests=_day_map(data.get("requests"), "requests", days, REQUEST_KINDS, staff_ids),
+        fixed=_day_map(data.get("fixed"), "fixed", days, set(SHIFT_CODES), staff_ids),
+        shifts=shifts,
+        settings=settings,
+    )
+
+
+class _Builder:
+    """CP-SAT のモデルを組み立てる"""
+
+    def __init__(self, p: Problem):
+        self.p = p
+        self.m = cp_model.CpModel()
+        D = p.days
+        self.x = {
+            (s["id"], d, k): self.m.NewBoolVar(f"x_{s['id']}_{d}_{k}")
+            for s in p.staff
+            for d in range(1, D + 1)
+            for k in SHIFT_CODES
+        }
+        # 組めないときの理由を探すための「スイッチ」。スイッチが入っているときだけ、その条件を守らせる
+        self.switches: list[tuple[cp_model.IntVar, dict[str, Any]]] = []
+        self.penalties: list[Any] = []
+
+    def switch(self, info: dict[str, Any]) -> cp_model.IntVar:
+        lit = self.m.NewBoolVar(f"a_{len(self.switches)}")
+        self.switches.append((lit, info))
+        return lit
+
+    def build(self) -> None:
+        p, m, x = self.p, self.m, self.x
+        D = p.days
+        st = p.settings
+        names = {s["id"]: s["name"] for s in p.staff}
+        unit_names = {u["id"]: u["name"] for u in p.units}
+
+        # --- 必ず守る条件（構造）---
+        for s in p.staff:
+            i = s["id"]
+            fixed = p.fixed.get(i, {})
+            for d in range(1, D + 1):
+                m.AddExactlyOne(x[i, d, k] for k in SHIFT_CODES)
+                pinned = d in fixed
+                # 夜勤に入れない職員は、固定されていても夜勤にしない（赤のルール）
+                if not s["canNightShift"]:
+                    m.Add(x[i, d, "night"] == 0)
+                if not pinned:
+                    if s["role"] != ROTATING_ROLE:
+                        for k in ("early", "late", "night", "after"):
+                            m.Add(x[i, d, k] == 0)
+                    # 1日目の「明」は前月の夜勤の続きなので、固定されたときだけ認める
+                    if d == 1:
+                        m.Add(x[i, d, "after"] == 0)
+                # 夜勤の翌日は明。明の前日は夜勤
+                if d < D:
+                    m.Add(x[i, d + 1, "after"] == x[i, d, "night"])
+
+        # --- 必ず守る条件（理由を探せるようにスイッチ付き）---
+        for s in p.staff:
+            i = s["id"]
+            for d, code in sorted(p.fixed.get(i, {}).items()):
+                note = "（夜勤に入れない職員です）" if code == "night" and not s["canNightShift"] else ""
+                lit = self.switch({"kind": "fixed", "day": d, "staffId": i, "unitId": s["unitId"], "message": f"{names[i]}さんに固定した「{p.shifts[code]['symbol']}」{note}"})
+                m.Add(x[i, d, code] == 1).OnlyEnforceIf(lit)
+            for d, kind in sorted(p.requests.get(i, {}).items()):
+                if kind == "unavailable":
+                    lit = self.switch({"kind": "unavailable", "day": d, "staffId": i, "unitId": s["unitId"], "message": f"{names[i]}さんの勤務不可"})
+                    m.Add(x[i, d, "off"] == 1).OnlyEnforceIf(lit)
+
+        slots = list(range(st["dayStart"], st["dayEnd"], st["slotMinutes"]))
+        for d in range(1, D + 1):
+            for u in p.units:
+                members = [s["id"] for s in p.staff if s["unitId"] == u["id"] and s["role"] in CARE_ROLES]
+                lit = self.switch(
+                    {
+                        "kind": "unitCoverage",
+                        "day": d,
+                        "staffId": None,
+                        "unitId": u["id"],
+                        "message": f"{unit_names[u['id']]}ユニットに日中（{_hm(st['dayStart'])}〜{_hm(st['dayEnd'])}）いつも1人以上いること",
+                    }
+                )
+                for minute in slots:
+                    terms = []
+                    for i in members:
+                        for k in SHIFT_CODES:
+                            t = p.shifts[k]
+                            if t["start"] is None:
+                                continue
+                            if t["start"] <= minute < min(t["end"], 24 * 60):
+                                terms.append(x[i, d, k])
+                            if d > 1 and t["end"] > 24 * 60 and minute < t["end"] - 24 * 60:
+                                terms.append(x[i, d - 1, k])
+                    m.Add(sum(terms) >= 1).OnlyEnforceIf(lit)
+
+            lit = self.switch({"kind": "nightCount", "day": d, "staffId": None, "unitId": None, "message": f"夜勤が{st['nightMin']}人以上いること"})
+            m.Add(sum(x[s["id"], d, "night"] for s in p.staff) >= st["nightMin"]).OnlyEnforceIf(lit)
+
+        # --- なるべく守る条件（減点）---
+        W = WEIGHTS
+        work = {(s["id"], d): sum(x[s["id"], d, k] for k in SHIFT_CODES if p.shifts[k]["isWorkDay"]) for s in p.staff for d in range(1, D + 1)}
+        for s in p.staff:
+            i = s["id"]
+            for d, kind in p.requests.get(i, {}).items():
+                if kind == "off":
+                    self.penalties.append(W["requestedOff"] * (1 - x[i, d, "off"]))
+                elif kind == "noNight":
+                    self.penalties.append(W["noNightDay"] * x[i, d, "night"])
+            for d in range(1, D):
+                b = m.NewBoolVar("")
+                m.Add(b >= x[i, d, "after"] - x[i, d + 1, "off"])
+                self.penalties.append(W["restAfterNight"] * b)
+            span = st["maxConsecutive"] + 1
+            for d in range(1, D - span + 2):
+                b = m.NewBoolVar("")
+                m.Add(sum(work[i, e] for e in range(d, d + span)) <= st["maxConsecutive"] + b)
+                self.penalties.append(W["consecutive"] * b)
+            total = sum(work[i, d] for d in range(1, D + 1))
+            dev = m.NewIntVar(0, D, "")
+            m.Add(dev >= total - s["targetDays"])
+            m.Add(dev >= s["targetDays"] - total)
+            over = m.NewIntVar(0, D, "")
+            m.Add(over >= dev - st["targetDaysTolerance"])
+            self.penalties.append(W["targetDays"] * dev + W["targetDaysOver"] * over)
+            if s["role"] not in CARE_ROLES:
+                for d in range(1, D + 1):
+                    if p.weekdays[d - 1] in (0, 6):
+                        self.penalties.append(W["weekendOther"] * work[i, d])
+
+        for d in range(1, D + 1):
+            extra = m.NewIntVar(0, len(p.staff), "")
+            m.Add(extra >= sum(x[s["id"], d, "night"] for s in p.staff) - st["nightMin"])
+            self.penalties.append(W["extraNight"] * extra)
+
+        night_staff = [s["id"] for s in p.staff if s["canNightShift"] and s["employment"] == "常勤" and s["role"] == ROTATING_ROLE]
+        if len(night_staff) >= 2:
+            counts = [sum(x[i, d, "night"] for d in range(1, D + 1)) for i in night_staff]
+            hi = m.NewIntVar(0, D, "")
+            lo = m.NewIntVar(0, D, "")
+            m.AddMaxEquality(hi, counts)
+            m.AddMinEquality(lo, counts)
+            self.penalties.append(W["nightFairness"] * (hi - lo))
+
+        m.Minimize(sum(self.penalties))
+
+
+def _hm(minute: int) -> str:
+    return f"{minute // 60}:{minute % 60:02d}"
+
+
+def _solver(seconds: float, workers: int, first_only: bool = False) -> cp_model.CpSolver:
+    s = cp_model.CpSolver()
+    s.parameters.max_time_in_seconds = seconds
+    s.parameters.num_workers = workers
+    s.parameters.random_seed = 1
+    if first_only:
+        s.parameters.stop_after_first_solution = True
+    return s
+
+
+def _find_conflicts(b: _Builder, deadline: float) -> list[dict[str, Any]]:
+    """
+    組めないとき、ぶつかっている条件の組を探す。
+    1. スイッチを全部入れて解き、ソルバーに「組めない原因になったスイッチ」を出させる
+    2. その中から1つずつ外してみて、外しても組めないままなら原因から除く（最後まで残ったものが本当にぶつかっている条件）
+    """
+    m = b.m
+    lit_info = {lit.Index(): info for lit, info in b.switches}
+    all_lits = [lit for lit, _ in b.switches]
+
+    def infeasible_core(lits: list[Any], seconds: float) -> list[int] | None:
+        m.ClearAssumptions()
+        m.AddAssumptions(lits)
+        solver = _solver(max(0.1, seconds), 1, first_only=True)
+        status = solver.Solve(m)
+        if status == cp_model.INFEASIBLE:
+            return list(solver.SufficientAssumptionsForInfeasibility())
+        return None
+
+    # 理由を探すときは減点は関係ないので、目的を外して軽くする
+    m.ClearObjective()
+    core = infeasible_core(all_lits, max(0.5, deadline - time.time()))
+    if core is None:
+        return []
+    by_index = {lit.Index(): lit for lit in all_lits}
+    current = [i for i in core if i in by_index]
+    i = 0
+    while i < len(current) and time.time() < deadline:
+        trial = current[:i] + current[i + 1 :]
+        smaller = infeasible_core([by_index[j] for j in trial], min(2.0, deadline - time.time()))
+        if smaller is not None:
+            current = [j for j in trial if j in set(smaller)] or trial
+        else:
+            i += 1
+    m.ClearAssumptions()
+    conflicts = [lit_info[j] for j in current]
+    conflicts.sort(key=lambda c: (c["day"] or 0, c["kind"], c["unitId"] or "", c["staffId"] or ""))
+    return conflicts
+
+
+def solve(p: Problem, time_limit: float = 6.0, workers: int = 4) -> dict[str, Any]:
+    started = time.time()
+    b = _Builder(p)
+    b.build()
+    for lit, _ in b.switches:
+        b.m.Add(lit == 1)
+    solver = _solver(time_limit, workers)
+    status = solver.Solve(b.m)
+    elapsed = round(time.time() - started, 2)
+
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        cells: dict[str, dict[str, str]] = {}
+        for s in p.staff:
+            row = {}
+            for d in range(1, p.days + 1):
+                for k in SHIFT_CODES:
+                    if solver.Value(b.x[s["id"], d, k]):
+                        row[str(d)] = k
+                        break
+            cells[s["id"]] = row
+        return {
+            "status": "ok",
+            "optimal": status == cp_model.OPTIMAL,
+            "penalty": int(solver.ObjectiveValue()),
+            "seconds": elapsed,
+            "cells": cells,
+        }
+
+    if status == cp_model.INFEASIBLE:
+        # スイッチを固定せずに作り直して、原因を探す
+        b2 = _Builder(p)
+        b2.build()
+        conflicts = _find_conflicts(b2, time.time() + max(3.0, time_limit))
+        return {"status": "infeasible", "seconds": round(time.time() - started, 2), "conflicts": conflicts}
+
+    return {"status": "timeout", "seconds": elapsed}
