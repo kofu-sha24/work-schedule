@@ -1,28 +1,123 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { groupName } from "@/lib/demo-data";
 import { formatDate, formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
+import { errorMessage, fetchRequestByToken, fetchStaffByToken, submitByToken, type TokenStaff } from "@/lib/remote";
 import { saveRequest, useRequests } from "@/lib/storage";
 import { useTargetPeriod } from "@/lib/use-period";
-import type { DayRequest, ShiftRequest, Staff } from "@/lib/types";
+import type { DayRequest, Employment, ShiftRequest, Staff } from "@/lib/types";
 import { requestLabels } from "./request-labels";
 
 type Tool = DayRequest | "clear";
 
+interface EditorStaff {
+  name: string;
+  unitId: string;
+  employment: Employment;
+  canNightShift: boolean;
+}
+
+/** デモモード: 名前を選んで入り、ブラウザに保存する */
 export default function RequestForm({ staff }: { staff: Staff }) {
   const period = useTargetPeriod();
   const requests = useRequests(period?.key ?? "");
   if (!period) return <p className="text-muted">読み込み中…</p>;
-  return <Editor key={period.key} staff={staff} period={period} saved={requests[staff.id]} />;
+  return (
+    <Editor
+      key={period.key}
+      staff={staff}
+      period={period}
+      saved={requests[staff.id]}
+      backLink={{ href: "/request", label: "← 名前の選択に戻る" }}
+      onSubmit={async (days, comment) => {
+        const submittedAt = new Date().toISOString();
+        saveRequest({ staffId: staff.id, period: period.key, days, comment, submittedAt });
+        return submittedAt;
+      }}
+    />
+  );
 }
 
-function Editor({ staff, period, saved }: { staff: Staff; period: Period; saved?: ShiftRequest }) {
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "notFound" }
+  | { kind: "error"; message: string }
+  | { kind: "ready"; staff: TokenStaff; saved?: ShiftRequest };
+
+/** 本番モード: 職員ごとの専用URLから入り、Supabase に保存する */
+export function TokenRequestForm({ token }: { token: string }) {
+  const period = useTargetPeriod();
+  const [state, setState] = useState<LoadState>({ kind: "loading" });
+
+  useEffect(() => {
+    if (!period) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const staff = await fetchStaffByToken(token);
+        if (!staff) {
+          if (!cancelled) setState({ kind: "notFound" });
+          return;
+        }
+        const saved = await fetchRequestByToken(token, staff.id, period.key);
+        if (!cancelled) setState({ kind: "ready", staff, saved });
+      } catch (e) {
+        if (!cancelled) setState({ kind: "error", message: errorMessage(e) });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, period]);
+
+  if (!period || state.kind === "loading") return <p className="text-muted">読み込み中…</p>;
+  if (state.kind === "notFound") {
+    return (
+      <div className="space-y-2 rounded-xl border border-line bg-surface p-5">
+        <h1 className="text-lg font-bold">このURLは使えません</h1>
+        <p className="text-sm text-muted">URLが途中で切れていないか確認してください。分からない場合は管理者に連絡してください。</p>
+      </div>
+    );
+  }
+  if (state.kind === "error") {
+    return <p className="rounded-lg bg-ng p-3 text-sm text-ng-ink">{state.message}</p>;
+  }
+  return (
+    <Editor
+      key={period.key}
+      staff={state.staff}
+      period={period}
+      saved={state.saved}
+      onSubmit={(days, comment) => submitByToken(token, period.key, days, comment)}
+    />
+  );
+}
+
+function Editor({
+  staff,
+  period,
+  saved,
+  backLink,
+  onSubmit,
+}: {
+  staff: EditorStaff;
+  period: Period;
+  saved?: ShiftRequest;
+  backLink?: { href: string; label: string };
+  /** 提出して、提出日時（ISO文字列）を返す。失敗したら例外を投げる */
+  onSubmit: (days: Record<number, DayRequest>, comment: string) => Promise<string>;
+}) {
   const [days, setDays] = useState<Record<number, DayRequest>>(saved?.days ?? {});
   const [comment, setComment] = useState(saved?.comment ?? "");
   const [tool, setTool] = useState<Tool>("off");
+  const [submitted, setSubmitted] = useState<{ days: Record<number, DayRequest>; comment: string; at: string } | null>(
+    saved?.submittedAt ? { days: saved.days, comment: saved.comment, at: saved.submittedAt } : null,
+  );
   const [justSubmitted, setJustSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const tools: DayRequest[] = staff.canNightShift ? ["off", "unavailable", "noNight"] : ["off", "unavailable"];
   const leadingBlanks = weekdayOf(period, 1);
@@ -35,8 +130,8 @@ function Editor({ staff, period, saved }: { staff: Staff; period: Period; saved?
   }, [days]);
 
   const dirty =
-    JSON.stringify(sortKeys(days)) !== JSON.stringify(sortKeys(saved?.days ?? {})) ||
-    comment !== (saved?.comment ?? "");
+    JSON.stringify(sortKeys(days)) !== JSON.stringify(sortKeys(submitted?.days ?? {})) ||
+    comment.trim() !== (submitted?.comment ?? "");
 
   function tapDay(day: number) {
     setJustSubmitted(false);
@@ -48,23 +143,29 @@ function Editor({ staff, period, saved }: { staff: Staff; period: Period; saved?
     });
   }
 
-  function submit() {
-    saveRequest({
-      staffId: staff.id,
-      period: period.key,
-      days,
-      comment: comment.trim(),
-      submittedAt: new Date().toISOString(),
-    });
-    setJustSubmitted(true);
+  async function submit() {
+    setSending(true);
+    setError(null);
+    try {
+      const trimmed = comment.trim();
+      const at = await onSubmit(days, trimmed);
+      setSubmitted({ days, comment: trimmed, at });
+      setJustSubmitted(true);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Link href="/request" className="text-sm text-accent hover:underline">
-          ← 名前の選択に戻る
-        </Link>
+        {backLink && (
+          <Link href={backLink.href} className="text-sm text-accent hover:underline">
+            {backLink.label}
+          </Link>
+        )}
         <h1 className="text-xl font-bold">
           {period.year}年{period.month}月の希望
         </h1>
@@ -169,18 +270,23 @@ function Editor({ staff, period, saved }: { staff: Staff; period: Period; saved?
         <button
           type="button"
           onClick={submit}
-          disabled={!dirty && !!saved?.submittedAt}
+          disabled={sending || (!dirty && !!submitted)}
           className="w-full rounded-lg bg-accent px-4 py-3 font-bold text-white disabled:opacity-50 sm:w-auto"
         >
-          {saved?.submittedAt ? "出し直す" : "提出する"}
+          {sending ? "送信中…" : submitted ? "出し直す" : "提出する"}
         </button>
-        {justSubmitted && saved?.submittedAt ? (
-          <p className="rounded-lg bg-ok p-3 text-sm text-ok-ink" role="status">
-            提出しました（{formatDateTime(saved.submittedAt)}）。締切までは何度でも出し直せます。
+        {error && (
+          <p className="rounded-lg bg-ng p-3 text-sm text-ng-ink" role="alert">
+            提出できませんでした。{error}
           </p>
-        ) : saved?.submittedAt ? (
+        )}
+        {justSubmitted && submitted ? (
+          <p className="rounded-lg bg-ok p-3 text-sm text-ok-ink" role="status">
+            提出しました（{formatDateTime(submitted.at)}）。締切までは何度でも出し直せます。
+          </p>
+        ) : submitted ? (
           <p className="text-sm text-muted">
-            {formatDateTime(saved.submittedAt)} に提出済み{dirty && "。変更はまだ提出されていません"}
+            {formatDateTime(submitted.at)} に提出済み{dirty && "。変更はまだ提出されていません"}
           </p>
         ) : null}
       </div>

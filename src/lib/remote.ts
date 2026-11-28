@@ -1,0 +1,142 @@
+"use client";
+
+import { getSupabase } from "./supabase";
+import type { DayRequest, Employment, Qualification, Role, ShiftRequest, Staff } from "./types";
+
+/** 専用URLから分かる、職員本人の情報 */
+export interface TokenStaff {
+  id: string;
+  name: string;
+  unitId: string;
+  role: Role;
+  employment: Employment;
+  canNightShift: boolean;
+}
+
+/** 管理者向けの職員情報（専用URLのトークンつき） */
+export interface AdminStaff extends Staff {
+  accessToken: string;
+}
+
+const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidToken(token: string) {
+  return TOKEN_PATTERN.test(token);
+}
+
+export async function fetchStaffByToken(token: string): Promise<TokenStaff | null> {
+  if (!isValidToken(token)) return null;
+  const { data, error } = await getSupabase().rpc("get_staff_by_token", { p_token: token });
+  if (error) throw error;
+  const row = (data as Record<string, unknown>[] | null)?.[0];
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    unitId: row.unit_id as string,
+    role: row.role as Role,
+    employment: row.employment as Employment,
+    canNightShift: row.can_night_shift as boolean,
+  };
+}
+
+export async function fetchRequestByToken(
+  token: string,
+  staffId: string,
+  period: string,
+): Promise<ShiftRequest | undefined> {
+  const { data, error } = await getSupabase().rpc("get_request_by_token", {
+    p_token: token,
+    p_period: period,
+  });
+  if (error) throw error;
+  const row = (data as Record<string, unknown>[] | null)?.[0];
+  if (!row) return undefined;
+  return {
+    staffId,
+    period,
+    days: toDays(row.days),
+    comment: (row.comment as string) ?? "",
+    submittedAt: (row.submitted_at as string | null) ?? null,
+  };
+}
+
+/** 提出して、サーバーが記録した提出日時を返す */
+export async function submitByToken(
+  token: string,
+  period: string,
+  days: Record<number, DayRequest>,
+  comment: string,
+): Promise<string> {
+  const { data, error } = await getSupabase().rpc("submit_request", {
+    p_token: token,
+    p_period: period,
+    p_days: days,
+    p_comment: comment,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function fetchAdminData(period: string): Promise<{
+  staff: AdminStaff[];
+  requests: Record<string, ShiftRequest>;
+}> {
+  const supabase = getSupabase();
+  const [staffResult, requestResult] = await Promise.all([
+    supabase.from("staff").select("*").order("sort_order"),
+    supabase.from("shift_requests").select("*").eq("period", period),
+  ]);
+  if (staffResult.error) throw staffResult.error;
+  if (requestResult.error) throw requestResult.error;
+
+  const staff: AdminStaff[] = (staffResult.data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    unitId: r.unit_id,
+    role: r.role as Role,
+    employment: r.employment as Employment,
+    qualification: r.qualification as Qualification,
+    isUnitLeader: r.is_unit_leader,
+    canNightShift: r.can_night_shift,
+    targetDays: r.target_days,
+    accessToken: r.access_token,
+  }));
+  const requests: Record<string, ShiftRequest> = {};
+  (requestResult.data ?? []).forEach((r) => {
+    requests[r.staff_id] = {
+      staffId: r.staff_id,
+      period: r.period,
+      days: toDays(r.days),
+      comment: r.comment ?? "",
+      submittedAt: r.submitted_at,
+    };
+  });
+  return { staff, requests };
+}
+
+export async function isCurrentUserAdmin(): Promise<boolean> {
+  const { data, error } = await getSupabase().rpc("is_admin");
+  if (error) throw error;
+  return data === true;
+}
+
+function toDays(value: unknown): Record<number, DayRequest> {
+  const result: Record<number, DayRequest> = {};
+  if (value && typeof value === "object") {
+    Object.entries(value as Record<string, string>).forEach(([k, v]) => {
+      if (v === "off" || v === "unavailable" || v === "noNight") result[Number(k)] = v;
+    });
+  }
+  return result;
+}
+
+/** Supabase のエラーを、画面に出せる日本語にする */
+export function errorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) {
+    const message = String((error as { message: unknown }).message);
+    if (/fetch|network/i.test(message)) return "サーバーにつながりませんでした。通信状況を確認してください。";
+    return message;
+  }
+  return "エラーが起きました。時間をおいてもう一度お試しください。";
+}

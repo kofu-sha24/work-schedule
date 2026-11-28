@@ -1,36 +1,210 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { demoFacility, groupName, groupOrder } from "@/lib/demo-data";
 import { formatDate, formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
+import { errorMessage, fetchAdminData, isCurrentUserAdmin, type AdminStaff } from "@/lib/remote";
 import { buildSampleRequests } from "@/lib/sample-requests";
 import { replaceAllRequests, useRequests } from "@/lib/storage";
+import { getSupabase, isSupabaseEnabled } from "@/lib/supabase";
 import { useTargetPeriod } from "@/lib/use-period";
-import type { ShiftRequest } from "@/lib/types";
+import type { ShiftRequest, Staff } from "@/lib/types";
 
 /** 1日に休み希望がこの人数以上集まったら「集中」として目立たせる */
 const CROWDED_THRESHOLD = 4;
 
+type Mode =
+  | { kind: "demo"; shareUrl: string }
+  | { kind: "remote"; origin: string; tokens: Record<string, string> };
+
 export default function AdminDashboard() {
-  const period = useTargetPeriod();
-  const requests = useRequests(period?.key ?? "");
+  return isSupabaseEnabled ? <RemoteAdmin /> : <DemoAdmin />;
+}
+
+function useOrigin() {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
+  return origin;
+}
+
+/** デモモード: ログインなし、データはブラウザに保存 */
+function DemoAdmin() {
+  const period = useTargetPeriod();
+  const requests = useRequests(period?.key ?? "");
+  const origin = useOrigin();
 
   if (!period) return <p className="text-muted">読み込み中…</p>;
-  return <Dashboard period={period} requests={requests} shareUrl={`${origin}/request`} />;
+  return (
+    <div className="space-y-6">
+      <Dashboard
+        period={period}
+        staff={demoFacility.staff}
+        requests={requests}
+        mode={{ kind: "demo", shareUrl: `${origin}/request` }}
+      />
+      <DemoControls period={period} />
+    </div>
+  );
+}
+
+/** 本番モード: 管理者としてログインし、Supabase のデータを見る */
+function RemoteAdmin() {
+  const period = useTargetPeriod();
+  const origin = useOrigin();
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [admin, setAdmin] = useState<boolean | undefined>(undefined);
+  const [data, setData] = useState<{ staff: AdminStaff[]; requests: Record<string, ShiftRequest> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!period) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const isAdmin = await isCurrentUserAdmin();
+      setAdmin(isAdmin);
+      if (isAdmin) setData(await fetchAdminData(period.key));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [period]);
+
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) load();
+    else {
+      setAdmin(undefined);
+      setData(null);
+    }
+  }, [userId, load]);
+
+  if (!period || session === undefined) return <p className="text-muted">読み込み中…</p>;
+  if (!session) return <LoginForm />;
+
+  const tokens: Record<string, string> = {};
+  data?.staff.forEach((s) => (tokens[s.id] = s.accessToken));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-muted">{session.user.email} でログイン中</span>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="rounded-lg border border-line px-3 py-1.5 font-bold disabled:opacity-50"
+          >
+            {loading ? "更新中…" : "最新にする"}
+          </button>
+          <button
+            type="button"
+            onClick={() => getSupabase().auth.signOut()}
+            className="rounded-lg border border-line px-3 py-1.5 font-bold"
+          >
+            ログアウト
+          </button>
+        </div>
+      </div>
+      {error && <p className="rounded-lg bg-ng p-3 text-sm text-ng-ink">{error}</p>}
+      {admin === false && (
+        <div className="space-y-2 rounded-xl border border-line bg-surface p-5 text-sm">
+          <p className="font-bold">このアカウントには管理者の権限がありません。</p>
+          <p className="text-muted">
+            Supabase の SQL Editor で、次の文を実行すると管理者になります（ユーザーID: {session.user.id}）。
+          </p>
+          <pre className="overflow-x-auto rounded-lg bg-background p-3 text-xs">
+            {`insert into public.admins (user_id) values ('${session.user.id}');`}
+          </pre>
+        </div>
+      )}
+      {data && (
+        <Dashboard
+          period={period}
+          staff={data.staff}
+          requests={data.requests}
+          mode={{ kind: "remote", origin, tokens }}
+        />
+      )}
+    </div>
+  );
+}
+
+function LoginForm() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault();
+    setSending(true);
+    setError(null);
+    const { error } = await getSupabase().auth.signInWithPassword({ email, password });
+    if (error) setError("ログインできませんでした。メールアドレスとパスワードを確認してください。");
+    setSending(false);
+  }
+
+  return (
+    <form onSubmit={signIn} className="mx-auto max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6">
+      <h1 className="text-lg font-bold">管理者ログイン</h1>
+      <label className="block space-y-1 text-sm">
+        <span className="font-bold">メールアドレス</span>
+        <input
+          type="email"
+          required
+          autoComplete="username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="w-full rounded-lg border border-line bg-background px-3 py-2"
+        />
+      </label>
+      <label className="block space-y-1 text-sm">
+        <span className="font-bold">パスワード</span>
+        <input
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="w-full rounded-lg border border-line bg-background px-3 py-2"
+        />
+      </label>
+      {error && <p className="text-sm text-ng-ink">{error}</p>}
+      <button
+        type="submit"
+        disabled={sending}
+        className="w-full rounded-lg bg-accent px-4 py-2 font-bold text-white disabled:opacity-50"
+      >
+        {sending ? "確認中…" : "ログイン"}
+      </button>
+    </form>
+  );
 }
 
 function Dashboard({
   period,
+  staff,
   requests,
-  shareUrl,
+  mode,
 }: {
   period: Period;
+  staff: Staff[];
   requests: Record<string, ShiftRequest>;
-  shareUrl: string;
+  mode: Mode;
 }) {
-  const staff = demoFacility.staff;
+  const urlOf = (id: string) => (mode.kind === "remote" ? `${mode.origin}/r/${mode.tokens[id]}` : "");
   const submitted = staff.filter((s) => requests[s.id]?.submittedAt);
   const missing = staff.filter((s) => !requests[s.id]?.submittedAt);
   const rate = Math.round((submitted.length / staff.length) * 100);
@@ -52,8 +226,13 @@ function Dashboard({
     .filter((d) => d.day > 0 && d.count >= CROWDED_THRESHOLD);
 
   const reminder =
-    `【勤務希望の提出のお願い】\n${period.month}月分の勤務希望がまだ届いていない方へ。\n` +
-    `${formatDate(period.deadline)}までに、次のURLから提出をお願いします。\n${shareUrl}`;
+    mode.kind === "demo"
+      ? `【勤務希望の提出のお願い】\n${period.month}月分の勤務希望がまだ届いていない方へ。\n` +
+        `${formatDate(period.deadline)}までに、次のURLから提出をお願いします。\n${mode.shareUrl}`
+      : `【勤務希望の提出のお願い】\n${period.month}月分の勤務希望がまだ届いていない方へ。\n` +
+        `${formatDate(period.deadline)}までに、各自にお送りしている専用URLから提出をお願いします。`;
+  const missingUrls = missing.map((s) => `${s.name}\t${urlOf(s.id)}`).join("\n");
+  const allUrls = staff.map((s) => `${s.name}\t${urlOf(s.id)}`).join("\n");
 
   return (
     <div className="space-y-6">
@@ -82,23 +261,40 @@ function Dashboard({
         />
       </section>
 
-      <section className="space-y-2 rounded-xl border border-line bg-surface p-4">
-        <h2 className="font-bold">提出用URLを共有する</h2>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            readOnly
-            value={shareUrl}
-            aria-label="提出用URL"
-            className="min-w-0 flex-1 rounded-lg border border-line bg-background px-3 py-2 text-sm"
-          />
-          <CopyButton text={shareUrl} label="URLをコピー" />
-        </div>
-      </section>
+      {mode.kind === "demo" ? (
+        <section className="space-y-2 rounded-xl border border-line bg-surface p-4">
+          <h2 className="font-bold">提出用URLを共有する</h2>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              readOnly
+              value={mode.shareUrl}
+              aria-label="提出用URL"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-background px-3 py-2 text-sm"
+            />
+            <CopyButton text={mode.shareUrl} label="URLをコピー" />
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-2 rounded-xl border border-line bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold">職員ごとの専用URL</h2>
+            <CopyButton text={allUrls} label="全員分の一覧をコピー" />
+          </div>
+          <p className="text-sm text-muted">
+            一人ずつ違うURLです。本人だけに送ってください。URLを知っている人は、その職員として希望を出せます。
+          </p>
+        </section>
+      )}
 
       <section className="space-y-2 rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-bold">未提出の職員（{missing.length}人）</h2>
-          {missing.length > 0 && <CopyButton text={reminder} label="催促文をコピー" />}
+          {missing.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={reminder} label="催促文をコピー" />
+              {mode.kind === "remote" && <CopyButton text={missingUrls} label="未提出者のURLをコピー" />}
+            </div>
+          )}
         </div>
         {missing.length === 0 ? (
           <p className="text-sm text-ok-ink">全員が提出しました。</p>
@@ -157,6 +353,7 @@ function Dashboard({
                 <th className="whitespace-nowrap px-3 py-2 text-right">勤務不可</th>
                 <th className="whitespace-nowrap px-3 py-2 text-right">夜勤不可</th>
                 <th className="whitespace-nowrap px-3 py-2">伝えたいこと</th>
+                {mode.kind === "remote" && <th className="whitespace-nowrap px-3 py-2">専用URL</th>}
               </tr>
             </thead>
             <tbody>
@@ -189,6 +386,11 @@ function Dashboard({
                         </td>
                         <td className="px-3 py-2 text-right">{done ? kinds.filter((k) => k === "noNight").length : "-"}</td>
                         <td className="px-3 py-2 text-muted">{r?.comment}</td>
+                        {mode.kind === "remote" && (
+                          <td className="px-3 py-2">
+                            <CopyButton text={urlOf(s.id)} label="コピー" small />
+                          </td>
+                        )}
                       </tr>
                     );
                   }),
@@ -198,7 +400,6 @@ function Dashboard({
         </div>
       </section>
 
-      <DemoControls period={period} />
     </div>
   );
 }
@@ -224,7 +425,7 @@ function Stat({
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, small }: { text: string; label: string; small?: boolean }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -239,7 +440,9 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     <button
       type="button"
       onClick={copy}
-      className="rounded-lg border border-accent px-4 py-2 text-sm font-bold text-accent whitespace-nowrap"
+      className={`rounded-lg border border-accent font-bold text-accent whitespace-nowrap ${
+        small ? "px-2 py-1 text-xs" : "px-4 py-2 text-sm"
+      }`}
     >
       {copied ? "コピーしました" : label}
     </button>
