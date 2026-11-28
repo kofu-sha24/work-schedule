@@ -29,8 +29,9 @@ WEIGHTS = {
     "noNightDay": 15,  # 夜勤不可の日に夜勤
     "consecutive": 8,  # 連勤の上限を超える
     "restAfterNight": 6,  # 夜勤明けの翌日が休みでない
-    "targetDaysOver": 5,  # 勤務日数の目安から許容幅を超えてずれる（1日ごと）
+    "targetDaysOver": 5,  # 勤務日数が目安より許容幅を超えて少ない（1日ごと）。多い側は必ず守る条件
     "targetDays": 1,  # 勤務日数の目安からのずれ（許容幅の中でも、なるべく目安に近づける）
+    "targetDaysAbove": 4,  # 勤務日数が目安より多い（1日ごと）。上限の中でも、目安より多く入れるのは控えめに
     "nightFairness": 3,  # 常勤の夜勤回数の最大と最小の差
     "nightShare": 10,  # 夜勤の回数が、勤務日数に応じた割り当て分から1回を超えてずれる（1回ごと）
     "weekendFairness": 5,  # 常勤の土日出勤の最大と最小の差
@@ -263,6 +264,13 @@ class _Builder:
                     lit = self.switch({"kind": "unavailable", "day": d, "staffId": i, "unitId": s["unitId"], "message": f"{names[i]}さんの勤務不可"})
                     m.Add(x[i, d, "off"] == 1).OnlyEnforceIf(lit)
 
+        # 勤務日数は「目安＋許容幅」を超えない。非常勤の人が契約より大幅に多く働く勤務表は使えないため
+        for s in p.staff:
+            i = s["id"]
+            cap = s["targetDays"] + st["targetDaysTolerance"]
+            lit = self.switch({"kind": "workDaysMax", "day": None, "staffId": i, "unitId": s["unitId"], "message": f"{names[i]}さんの勤務日数を{cap}日（目安{s['targetDays']}日＋{st['targetDaysTolerance']}日）までにすること"})
+            m.Add(sum(x[i, d, k] for d in range(1, D + 1) for k in SHIFT_CODES if p.shifts[k]["isWorkDay"]) <= cap).OnlyEnforceIf(lit)
+
         slots = list(range(st["dayStart"], st["dayEnd"], st["slotMinutes"]))
         for d in range(1, D + 1):
             for u in p.units:
@@ -305,9 +313,11 @@ class _Builder:
             dev = m.NewIntVar(0, D, "")
             m.Add(dev >= total - s["targetDays"])
             m.Add(dev >= s["targetDays"] - total)
-            over = m.NewIntVar(0, D, "")
-            m.Add(over >= dev - st["targetDaysTolerance"])
-            self.penalties.append(W["targetDays"] * dev + W["targetDaysOver"] * over)
+            under = m.NewIntVar(0, D, "")
+            m.Add(under >= s["targetDays"] - st["targetDaysTolerance"] - total)
+            above = m.NewIntVar(0, D, "")
+            m.Add(above >= total - s["targetDays"])
+            self.penalties.append(W["targetDays"] * dev + W["targetDaysOver"] * under + W["targetDaysAbove"] * above)
             if s["role"] not in CARE_ROLES:
                 for d in range(1, D + 1):
                     if p.weekdays[d - 1] in (0, 6):

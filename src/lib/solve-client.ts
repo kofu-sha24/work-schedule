@@ -22,8 +22,9 @@ export interface SolveInput {
 }
 
 export interface Conflict {
-  kind: "unitCoverage" | "nightCount" | "unavailable" | "fixed";
-  day: number;
+  kind: "unitCoverage" | "nightCount" | "unavailable" | "fixed" | "workDaysMax";
+  /** 月全体の条件（勤務日数の上限）は null */
+  day: number | null;
   staffId: string | null;
   unitId: string | null;
   message: string;

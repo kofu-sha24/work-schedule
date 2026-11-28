@@ -145,7 +145,9 @@ describe("checkSchedule（なるべく守るもの）", () => {
     expect(kinds(cells).some((k) => k.startsWith("targetDaysOff"))).toBe(false); // 31日が未入力
     day(cells, 31, { p1: "day" });
     expect(workDays(cells, "p1", period)).toBe(16);
-    expect(has(kinds(cells), "targetDaysOff", "-", "p1")).toBe(true); // 目安10日から6日ずれ
+    expect(has(kinds(cells), "targetDaysOver", "-", "p1")).toBe(true); // 目安10日より6日多い
+    const issue = checkSchedule({ cells, staff, units, requests: {}, period, settings }).find((i) => i.kind === "targetDaysOver");
+    expect(issue?.severity).toBe("error");
   });
 });
 

@@ -47,7 +47,7 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
           {period.year}年{period.month}月の公平性
         </h1>
         <p className="text-sm text-muted">
-          負担になりやすい勤務の回数と、希望休が通った割合を職員ごとに比べます。夜勤と土日は、夜勤に入る常勤の介護職員（{summary.peerCount}人）の平均と比べ、
+          負担になりやすい勤務の回数と、希望休が通った割合を職員ごとに比べます。夜勤と土日は、夜勤に入る常勤の介護職員（{summary.peerCount}人）どうしで平均と比べ、
           2回以上多い人を<span className="rounded bg-ng px-1 text-ng-ink">多い</span>、少ない人を<span className="rounded bg-off px-1 text-off-ink">少ない</span>で示します。
         </p>
       </div>
@@ -64,8 +64,8 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
       )}
 
       <section className="grid gap-3 sm:grid-cols-3" aria-label="まとめ">
-        <Stat label="夜勤の回数（比べる相手どうし）" value={`${summary.nightRange[0]}〜${summary.nightRange[1]}回`} note={`平均 ${summary.nightAvg.toFixed(1)}回・差 ${summary.nightRange[1] - summary.nightRange[0]}回`} warn={summary.nightRange[1] - summary.nightRange[0] >= 2} />
-        <Stat label="土日の出勤（比べる相手どうし）" value={`${summary.weekendRange[0]}〜${summary.weekendRange[1]}日`} note={`平均 ${summary.weekendAvg.toFixed(1)}日・差 ${summary.weekendRange[1] - summary.weekendRange[0]}日`} warn={summary.weekendRange[1] - summary.weekendRange[0] >= 3} />
+        <Stat label="夜勤の回数（夜勤に入る常勤の人）" value={`${summary.nightRange[0]}〜${summary.nightRange[1]}回`} note={`平均 ${summary.nightAvg.toFixed(1)}回・差 ${summary.nightRange[1] - summary.nightRange[0]}回`} warn={summary.nightRange[1] - summary.nightRange[0] >= 2} />
+        <Stat label="土日の出勤（夜勤に入る常勤の人）" value={`${summary.weekendRange[0]}〜${summary.weekendRange[1]}日`} note={`平均 ${summary.weekendAvg.toFixed(1)}日・差 ${summary.weekendRange[1] - summary.weekendRange[0]}日`} warn={summary.weekendRange[1] - summary.weekendRange[0] >= 3} />
         <Stat
           label="希望休が通った割合"
           value={wishRate === null ? "—" : `${wishRate}%`}
@@ -107,7 +107,7 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
                           <span className="font-bold">{s.name}</span>
                           <span className="ml-1 text-xs text-muted">
                             {s.role === "介護職員" ? s.employment : s.role}
-                            {!r.isPeer && s.role === "介護職員" && "（比べる相手の外）"}
+                            {!r.isPeer && s.role === "介護職員" && `（${s.employment === "非常勤" ? "非常勤" : "夜勤なし"}のため平均と比べない）`}
                           </span>
                         </td>
                         <td className="px-3 py-2">

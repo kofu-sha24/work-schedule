@@ -54,6 +54,7 @@ export type IssueKind =
   | "nightOnNoNightDay"
   | "tooManyConsecutive"
   | "noRestAfterNight"
+  | "targetDaysOver"
   | "targetDaysOff";
 
 export interface Issue {
@@ -237,10 +238,12 @@ export function checkSchedule(input: {
     const filled = Object.keys(row).length >= period.daysInMonth;
     if (filled) {
       const days = workDays(cells, s.id, period);
-      if (Math.abs(days - s.targetDays) > settings.targetDaysTolerance) {
+      const over = days - s.targetDays > settings.targetDaysTolerance;
+      if (over || s.targetDays - days > settings.targetDaysTolerance) {
+        // 多すぎるのは必ず直す（契約より大幅に多く働かせない）。少ないのはなるべく直す
         issues.push({
-          kind: "targetDaysOff",
-          severity: "warning",
+          kind: over ? "targetDaysOver" : "targetDaysOff",
+          severity: over ? "error" : "warning",
           day: null,
           staffId: s.id,
           unitId: s.unitId,
