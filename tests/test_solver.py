@@ -139,6 +139,20 @@ def test_demand_reduces_understaffed_time():
     assert tuned["shortage"] * 10 == pytest.approx(shortage(DEMO, tuned["cells"]))
 
 
+def test_nights_and_weekends_are_shared_fairly():
+    result = solve(parse_problem(DEMO), time_limit=6)
+    cells = result["cells"]
+    peers = [s["id"] for s in DEMO["staff"] if s["role"] == "介護職員" and s["employment"] == "常勤" and s["canNightShift"]]
+    nights = [sum(v == "night" for v in cells[i].values()) for i in peers]
+    weekends = [
+        sum(1 for d, v in cells[i].items() if DEMO["weekdays"][int(d) - 1] in (0, 6) and v in ("early", "day", "late", "night"))
+        for i in peers
+    ]
+    # 夜勤に入る常勤の介護職員どうしで、夜勤の回数の差は3回まで、土日の出勤の差は4日まで
+    assert max(nights) - min(nights) <= 3, nights
+    assert max(weekends) - min(weekends) <= 4, weekends
+
+
 @pytest.mark.parametrize(
     "change",
     [

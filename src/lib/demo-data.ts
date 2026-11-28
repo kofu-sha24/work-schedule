@@ -48,6 +48,7 @@ const staff: Staff[] = [
 
 export const demoFacility: Facility = {
   name: "特別養護老人ホーム みどりの丘（架空）",
+  shortName: "みどりの丘",
   type: "ユニット型特養",
   units: [
     { id: "u1", name: "ひまわり", residents: 10 },
@@ -57,6 +58,9 @@ export const demoFacility: Facility = {
   ],
   staff,
 };
+
+/** サイトのタイトル（「施設名 シフト」）。施設を変えればタイトルも変わる */
+export const siteTitle = `${demoFacility.shortName} シフト`;
 
 /** 所属の表示名。ユニット以外の所属（看護・遊軍）も含む */
 export function groupName(unitId: string): string {

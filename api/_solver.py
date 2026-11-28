@@ -32,6 +32,8 @@ WEIGHTS = {
     "targetDaysOver": 5,  # 勤務日数の目安から許容幅を超えてずれる（1日ごと）
     "targetDays": 1,  # 勤務日数の目安からのずれ（許容幅の中でも、なるべく目安に近づける）
     "nightFairness": 3,  # 常勤の夜勤回数の最大と最小の差
+    "nightShare": 10,  # 夜勤の回数が、勤務日数に応じた割り当て分から1回を超えてずれる（1回ごと）
+    "weekendFairness": 5,  # 常勤の土日出勤の最大と最小の差
     "extraNight": 2,  # 必要人数より多い夜勤
     "weekendOther": 1,  # その他の職種の土日勤務
 }
@@ -316,6 +318,19 @@ class _Builder:
             m.Add(extra >= sum(x[s["id"], d, "night"] for s in p.staff) - st["nightMin"])
             self.penalties.append(W["extraNight"] * extra)
 
+        # 夜勤は、夜勤に入れる介護職員に勤務日数の目安に応じて割り振った回数に近づける。
+        # 遊軍のようにユニットの日中に数えない人へ夜勤が偏るのを防ぐ
+        capable = [s for s in p.staff if s["canNightShift"] and s["role"] == ROTATING_ROLE]
+        total_target = sum(s["targetDays"] for s in capable)
+        if capable and total_target > 0:
+            for s in capable:
+                share = round(st["nightMin"] * D * s["targetDays"] / total_target)
+                n = sum(x[s["id"], d, "night"] for d in range(1, D + 1))
+                over = m.NewIntVar(0, D, "")
+                m.Add(over >= n - share - 1)
+                m.Add(over >= share - 1 - n)
+                self.penalties.append(W["nightShare"] * over)
+
         night_staff = [s["id"] for s in p.staff if s["canNightShift"] and s["employment"] == "常勤" and s["role"] == ROTATING_ROLE]
         if len(night_staff) >= 2:
             counts = [sum(x[i, d, "night"] for d in range(1, D + 1)) for i in night_staff]
@@ -324,6 +339,16 @@ class _Builder:
             m.AddMaxEquality(hi, counts)
             m.AddMinEquality(lo, counts)
             self.penalties.append(W["nightFairness"] * (hi - lo))
+
+            # 土日の出勤（明けは数えない）も、同じ立場の人どうしでなるべくそろえる
+            weekend_days = [d for d in range(1, D + 1) if p.weekdays[d - 1] in (0, 6)]
+            if weekend_days:
+                wcounts = [sum(x[i, d, k] for d in weekend_days for k in ("early", "day", "late", "night")) for i in night_staff]
+                whi = m.NewIntVar(0, D, "")
+                wlo = m.NewIntVar(0, D, "")
+                m.AddMaxEquality(whi, wcounts)
+                m.AddMinEquality(wlo, wcounts)
+                self.penalties.append(W["weekendFairness"] * (whi - wlo))
 
         # 介助の量から出した必要人数（なるべく守る）
         if p.demand:

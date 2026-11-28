@@ -110,9 +110,27 @@ export async function fetchAdminData(period: string): Promise<{
       days: toDays(r.days),
       comment: r.comment ?? "",
       submittedAt: r.submitted_at,
+      enteredBy: r.entered_by === "admin" ? "admin" : "staff",
     };
   });
   return { staff, requests };
+}
+
+/** 管理者が職員の代わりに希望を入れる。入れた日時を返す */
+export async function submitByAdmin(
+  staffId: string,
+  period: string,
+  days: Record<number, DayRequest>,
+  comment: string,
+): Promise<string> {
+  const { data, error } = await getSupabase().rpc("admin_submit_request", {
+    p_staff_id: staffId,
+    p_period: period,
+    p_days: days,
+    p_comment: comment,
+  });
+  if (error) throw error;
+  return data as string;
 }
 
 export async function isCurrentUserAdmin(): Promise<boolean> {

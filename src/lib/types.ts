@@ -45,6 +45,8 @@ export interface Staff {
 
 export interface Facility {
   name: string;
+  /** 画面のタイトルに使う短い名前 */
+  shortName: string;
   type: "ユニット型特養";
   units: Unit[];
   staff: Staff[];
@@ -67,4 +69,6 @@ export interface ShiftRequest {
   comment: string;
   /** 提出日時（ISO文字列）。未提出の下書きは null */
   submittedAt: string | null;
+  /** 入れた人。本人が専用URLから出したか、管理者が代わりに入れたか（古いデータにはない） */
+  enteredBy?: "staff" | "admin";
 }
