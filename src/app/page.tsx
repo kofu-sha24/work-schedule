@@ -2,7 +2,7 @@ import Link from "next/link";
 import { demoFacility } from "@/lib/demo-data";
 
 const steps = [
-  { title: "希望提出サイト", status: "今回", body: "URLを共有し、職員がスマホで希望休・勤務不可日を出す。管理者は未提出者がすぐ分かる。" },
+  { title: "希望提出サイト", status: "完了", body: "職員ごとの専用URLから、スマホで希望休・勤務不可日を出す。管理者は未提出者がすぐ分かる。" },
   { title: "勤務表画面", status: "次", body: "月の勤務表を表で表示し、手で直せる。配置基準を満たさないマスを色で示す。" },
   { title: "自動作成", status: "予定", body: "ルールを満たす勤務表をボタン一つで作る。組めないときは、どの条件を緩めれば組めるかを示す。" },
   { title: "手薄な時間帯の予測", status: "予定", body: "介助の量から時間帯ごとの必要人数を出し、配置人数との差をヒートマップで示す。" },
@@ -54,7 +54,7 @@ export default function Home() {
                   {step.title}
                   <span
                     className={`ml-2 rounded px-1.5 py-0.5 text-xs font-normal ${
-                      step.status === "今回" ? "bg-ok text-ok-ink" : "bg-background text-muted"
+                      step.status === "完了" ? "bg-ok text-ok-ink" : "bg-background text-muted"
                     }`}
                   >
                     {step.status}
@@ -68,7 +68,8 @@ export default function Home() {
       </section>
 
       <p className="text-xs text-muted">
-        施設・職員はすべて架空です。入力したデータはこのブラウザの中だけに保存されます。
+        施設・職員はすべて架空です。
+        {process.env.NEXT_PUBLIC_SUPABASE_URL ? "" : "デモモードのため、入力したデータはこのブラウザの中だけに保存されます。"}
       </p>
     </div>
   );
