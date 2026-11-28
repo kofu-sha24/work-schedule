@@ -15,6 +15,16 @@
   --night-ink: #5a3ea8;
   --ok: #e3f5e8;
   --ok-ink: #22703a;
+  --shift-early: #fff1d6;
+  --shift-early-ink: #8a5a00;
+  --shift-day: #e3f5e8;
+  --shift-day-ink: #22703a;
+  --shift-late: #ffe4d1;
+  --shift-late-ink: #9a4a14;
+  --shift-after: #eeeaf7;
+  --shift-after-ink: #6b5a9a;
+  --warn: #fff6cc;
+  --warn-ink: #7a5d00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,6 +43,16 @@
     --night-ink: #cfc0ff;
     --ok: #1e3a27;
     --ok-ink: #9be0b0;
+    --shift-early: #3d3016;
+    --shift-early-ink: #ffd88a;
+    --shift-day: #1e3a27;
+    --shift-day-ink: #9be0b0;
+    --shift-late: #42291a;
+    --shift-late-ink: #ffbf94;
+    --shift-after: #2a2538;
+    --shift-after-ink: #c2b6e6;
+    --warn: #3d3510;
+    --warn-ink: #ffe38a;
   }
 }
 
@@ -51,6 +71,16 @@
   --color-night-ink: var(--night-ink);
   --color-ok: var(--ok);
   --color-ok-ink: var(--ok-ink);
+  --color-shift-early: var(--shift-early);
+  --color-shift-early-ink: var(--shift-early-ink);
+  --color-shift-day: var(--shift-day);
+  --color-shift-day-ink: var(--shift-day-ink);
+  --color-shift-late: var(--shift-late);
+  --color-shift-late-ink: var(--shift-late-ink);
+  --color-shift-after: var(--shift-after);
+  --color-shift-after-ink: var(--shift-after-ink);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
   --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
     "Yu Gothic UI", Meiryo, system-ui, sans-serif;
 }

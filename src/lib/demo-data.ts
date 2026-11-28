@@ -13,21 +13,25 @@ const staff: Staff[] = [
   { id: "s01", name: "青木 美咲", unitId: "u1", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: true, canNightShift: true, targetDays: 21 },
   { id: "s02", name: "石井 大輔", unitId: "u1", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s03", name: "上田 さくら", unitId: "u1", role: "介護職員", employment: "常勤", qualification: "実務者研修", isUnitLeader: false, canNightShift: true, targetDays: 21 },
+  { id: "s25", name: "内田 涼", unitId: "u1", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s04", name: "江口 和子", unitId: "u1", role: "介護職員", employment: "非常勤", qualification: "初任者研修", isUnitLeader: false, canNightShift: false, targetDays: 12 },
   // さくらユニット
   { id: "s05", name: "大西 健太", unitId: "u2", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: true, canNightShift: true, targetDays: 21 },
   { id: "s06", name: "加藤 由美", unitId: "u2", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s07", name: "木村 翔", unitId: "u2", role: "介護職員", employment: "常勤", qualification: "初任者研修", isUnitLeader: false, canNightShift: true, targetDays: 21 },
+  { id: "s26", name: "岡本 千尋", unitId: "u2", role: "介護職員", employment: "常勤", qualification: "実務者研修", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s08", name: "久保 真理", unitId: "u2", role: "介護職員", employment: "非常勤", qualification: "無資格", isUnitLeader: false, canNightShift: false, targetDays: 10 },
   // もみじユニット
   { id: "s09", name: "小林 直子", unitId: "u3", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: true, canNightShift: true, targetDays: 21 },
   { id: "s10", name: "佐藤 亮", unitId: "u3", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s11", name: "鈴木 彩", unitId: "u3", role: "介護職員", employment: "常勤", qualification: "実務者研修", isUnitLeader: false, canNightShift: true, targetDays: 21 },
+  { id: "s27", name: "清水 誠一", unitId: "u3", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s12", name: "田中 恵子", unitId: "u3", role: "介護職員", employment: "非常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 14 },
   // つばきユニット
   { id: "s13", name: "中村 拓也", unitId: "u4", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: true, canNightShift: true, targetDays: 21 },
   { id: "s14", name: "西田 優花", unitId: "u4", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s15", name: "野口 誠", unitId: "u4", role: "介護職員", employment: "常勤", qualification: "初任者研修", isUnitLeader: false, canNightShift: true, targetDays: 21 },
+  { id: "s28", name: "高橋 舞", unitId: "u4", role: "介護職員", employment: "常勤", qualification: "初任者研修", isUnitLeader: false, canNightShift: true, targetDays: 21 },
   { id: "s16", name: "橋本 明美", unitId: "u4", role: "介護職員", employment: "非常勤", qualification: "初任者研修", isUnitLeader: false, canNightShift: false, targetDays: 12 },
   // 看護（施設全体）
   { id: "s17", name: "林 紀子", unitId: "nurse", role: "看護職員", employment: "常勤", qualification: "看護師", isUnitLeader: false, canNightShift: false, targetDays: 21 },
