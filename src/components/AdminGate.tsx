@@ -4,7 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { demoFacility } from "@/lib/demo-data";
+import { useDemoFacility } from "@/lib/facility-store";
 import type { Period } from "@/lib/period";
 import { errorMessage, fetchAdminData, isCurrentUserAdmin, type AdminStaff } from "@/lib/remote";
 import { useRequests } from "@/lib/storage";
@@ -19,7 +19,10 @@ export type AdminMode =
 /** 管理者向けの画面が受け取るデータ */
 export interface AdminContext {
   period: Period;
+  /** 在籍している職員（退職した人は入れない） */
   staff: Staff[];
+  /** 退職した人も含めた全員（「職員」タブで使う） */
+  allStaff: Staff[];
   units: Unit[];
   requests: Record<string, ShiftRequest>;
   mode: AdminMode;
@@ -32,7 +35,7 @@ type Render = (ctx: AdminContext) => React.ReactNode;
 /**
  * 管理者向けの画面の入り口。
  * デモモードならそのまま、本番モードならログインと管理者の確認をしてから、中身（children）を表示する。
- * ユニットの構成はデモ施設の定義を使う（Supabase の units 表と同じ内容）。
+ * ユニットと職員は、デモモードではこのブラウザに保存したもの、本番モードでは Supabase の表から読む。
  */
 export default function AdminGate({ children }: { children: Render }) {
   return (
@@ -50,9 +53,10 @@ function AdminTabs() {
     { href: "/admin/schedule", label: "勤務表" },
     { href: "/admin/heatmap", label: "手薄な時間帯" },
     { href: "/admin/fairness", label: "公平性" },
+    { href: "/admin/staff", label: "職員" },
   ];
   return (
-    <nav className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-surface p-1.5 shadow-sm sm:grid-cols-4" aria-label="管理者メニュー">
+    <nav className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-surface p-1.5 shadow-sm sm:grid-cols-5" aria-label="管理者メニュー">
       {tabs.map((t) => {
         const active = pathname === t.href;
         return (
@@ -83,14 +87,16 @@ function DemoAdmin({ render }: { render: Render }) {
   const period = useTargetPeriod();
   const requests = useRequests(period?.key ?? "");
   const origin = useOrigin();
+  const facility = useDemoFacility();
 
   if (!period) return <p className="text-muted">読み込み中…</p>;
   return (
     <>
       {render({
         period,
-        staff: demoFacility.staff,
-        units: demoFacility.units,
+        staff: facility.staff.filter((s) => !s.retired),
+        allStaff: facility.staff,
+        units: facility.units,
         requests,
         mode: { kind: "demo", shareUrl: `${origin}/request` },
         reload: () => {},
@@ -105,7 +111,7 @@ function RemoteAdmin({ render }: { render: Render }) {
   const origin = useOrigin();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
-  const [data, setData] = useState<{ staff: AdminStaff[]; requests: Record<string, ShiftRequest> } | null>(null);
+  const [data, setData] = useState<{ staff: AdminStaff[]; units: Unit[]; requests: Record<string, ShiftRequest> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -183,8 +189,9 @@ function RemoteAdmin({ render }: { render: Render }) {
       {data &&
         render({
           period,
-          staff: data.staff,
-          units: demoFacility.units,
+          staff: data.staff.filter((s) => !s.retired),
+          allStaff: data.staff,
+          units: data.units,
           requests: data.requests,
           mode: { kind: "remote", origin, tokens },
           reload: load,

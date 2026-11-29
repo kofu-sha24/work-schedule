@@ -10,7 +10,7 @@ import { buildSolveRequest } from "../src/lib/solve-client";
 import { defaultCareModel } from "../src/lib/care-demand";
 
 const period = makePeriod(2027, 1);
-const requests = buildSampleRequests(period);
+const requests = buildSampleRequests(period, demoFacility.staff);
 // 提出日時は実行するたびに変わるので固定する
 Object.values(requests).forEach((r) => {
   if (r.submittedAt) r.submittedAt = "2026-12-10T00:00:00.000Z";

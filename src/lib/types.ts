@@ -21,6 +21,20 @@ export type Qualification =
  */
 export type Role = "介護職員" | "看護職員" | "管理栄養士" | "生活相談員" | "介護支援専門員" | "機能訓練指導員";
 
+export const ROLES: Role[] = ["介護職員", "看護職員", "管理栄養士", "生活相談員", "介護支援専門員", "機能訓練指導員"];
+export const QUALIFICATIONS: Qualification[] = [
+  "介護福祉士",
+  "実務者研修",
+  "初任者研修",
+  "無資格",
+  "看護師",
+  "准看護師",
+  "管理栄養士",
+  "社会福祉士",
+  "介護支援専門員",
+  "理学療法士",
+];
+
 export interface Unit {
   id: string;
   name: string;
@@ -41,6 +55,10 @@ export interface Staff {
   canNightShift: boolean;
   /** 1か月の勤務日数の目安 */
   targetDays: number;
+  /** 役職（例: ユニットリーダー、主任）。なければ空 */
+  position?: string;
+  /** 退職した人は true。今後の勤務表や希望の提出には出さない（前の月の記録は残す） */
+  retired?: boolean;
 }
 
 export interface Facility {

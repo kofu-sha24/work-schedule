@@ -1,12 +1,11 @@
-import { demoFacility } from "./demo-data";
 import type { Period } from "./period";
-import type { DayRequest, ShiftRequest } from "./types";
+import type { DayRequest, ShiftRequest, Staff } from "./types";
 
 /**
  * 管理者画面のデモ用に、職員の約7割が提出済みの状態を作る。
  * 乱数は固定のシードで作るので、毎回同じ結果になる。
  */
-export function buildSampleRequests(period: Period): Record<string, ShiftRequest> {
+export function buildSampleRequests(period: Period, staff: Staff[]): Record<string, ShiftRequest> {
   let seed = 20261128;
   const random = () => {
     seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -15,7 +14,7 @@ export function buildSampleRequests(period: Period): Record<string, ShiftRequest
 
   const now = new Date();
   const result: Record<string, ShiftRequest> = {};
-  demoFacility.staff.forEach((s, index) => {
+  staff.forEach((s, index) => {
     // 3割くらいは未提出のままにする
     if (index % 3 === 2 && index > 4) return;
     const days: Record<number, DayRequest> = {};

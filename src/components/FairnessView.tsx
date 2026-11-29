@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import ScrollFrame from "@/components/ScrollFrame";
-import { groupName, groupOrder } from "@/lib/demo-data";
+import { groupName, groupOrderOf } from "@/lib/demo-data";
 import { computeFairnessOverMonths, FAIRNESS_WINDOWS, gapOf, type FairnessRow, type MonthCells } from "@/lib/fairness";
 import { useFairnessWindow } from "@/lib/fairness-window";
 import { errorMessage } from "@/lib/remote";
@@ -140,13 +140,13 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
               </tr>
             </thead>
             <tbody>
-              {groupOrder.map((g) => {
+              {groupOrderOf(ctx.units).map((g) => {
                 const members = staff.filter((s) => s.unitId === g);
                 if (members.length === 0) return null;
                 return [
                   <tr key={`h-${g}`} className="bg-background">
                     <th colSpan={8} className="border-t border-line px-3 py-1 text-left text-xs font-bold">
-                      <span className="sticky left-3">{groupName(g)}</span>
+                      <span className="sticky left-3">{groupName(g, ctx.units)}</span>
                     </th>
                   </tr>,
                   ...members.map((s) => {

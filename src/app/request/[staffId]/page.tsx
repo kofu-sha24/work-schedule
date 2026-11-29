@@ -1,6 +1,6 @@
-import { notFound, redirect } from "next/navigation";
-import { demoFacility, findStaff } from "@/lib/demo-data";
-import RequestForm from "@/components/RequestForm";
+import { redirect } from "next/navigation";
+import { demoFacility } from "@/lib/demo-data";
+import { DemoStaffRequest } from "@/components/DemoStaffPages";
 
 export function generateStaticParams() {
   return demoFacility.staff.map((s) => ({ staffId: s.id }));
@@ -10,7 +10,6 @@ export default async function RequestPage({ params }: { params: Promise<{ staffI
   // 本番モードでは名前を選んで入る画面は使わない（専用URLから入る）
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) redirect("/request");
   const { staffId } = await params;
-  const staff = findStaff(staffId);
-  if (!staff) notFound();
-  return <RequestForm staff={staff} />;
+  // 「職員」タブで足した人はこのブラウザにだけいるので、画面側（ブラウザ）で探す
+  return <DemoStaffRequest staffId={staffId} />;
 }
