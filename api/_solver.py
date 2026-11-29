@@ -37,6 +37,7 @@ WEIGHTS = {
     "weekendFairness": 5,  # 常勤の土日出勤の最大と最小の差
     "extraNight": 2,  # 必要人数より多い夜勤
     "weekendOther": 1,  # その他の職種の土日勤務
+    "pairOverlap": 12,  # 「なるべく一緒に入れない」2人の勤務時間が重なる（重なる勤務の組ごと）
 }
 # 介助の量から出した必要人数を下回ったときの減点（0.1人・30分あたり）。
 # ほかの減点は10倍して足すので、1人・30分足りないと 3 点分になる
@@ -64,6 +65,8 @@ class Problem:
     demand: dict[str, list[list[int]]] | None = None
     # 前の月までの持ち越し。夜勤・土日の出勤が、同じ立場の人の平均より何回多かったか（少なければマイナス）
     carry: dict[str, dict[str, int]] = field(default_factory=dict)
+    # 一緒に入れたくない組み合わせ。[{"a": 職員ID, "b": 職員ID, "strength": "must" | "prefer"}]
+    pairs: list[dict[str, str]] = field(default_factory=list)
 
 
 def _int(value: Any, name: str, low: int, high: int) -> int:
@@ -180,7 +183,25 @@ def parse_problem(data: Any) -> Problem:
         settings=settings,
         demand=demand,
         carry=_carry(data.get("carry"), staff_ids),
+        pairs=_pairs(data.get("pairs"), staff_ids),
     )
+
+
+def _pairs(raw: Any, staff_ids: set[str]) -> list[dict[str, str]]:
+    """一緒に入れたくない組み合わせを確かめる。なければ空"""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_STAFF * 4:
+        raise InputError("pairs の形が正しくありません")
+    result = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise InputError("pairs の形が正しくありません")
+        a, b, strength = item.get("a"), item.get("b"), item.get("strength")
+        if a not in staff_ids or b not in staff_ids or a == b or strength not in ("must", "prefer"):
+            raise InputError("pairs の値が正しくありません")
+        result.append({"a": a, "b": b, "strength": strength})
+    return result
 
 
 def _carry(raw: Any, staff_ids: set[str]) -> dict[str, dict[str, int]]:
@@ -309,6 +330,25 @@ class _Builder:
             lit = self.switch({"kind": "nightCount", "day": d, "staffId": None, "unitId": None, "message": f"夜勤が{st['nightMin']}人以上いること"})
             m.Add(sum(x[s["id"], d, "night"] for s in p.staff) >= st["nightMin"]).OnlyEnforceIf(lit)
 
+        # --- 一緒に入れたくない2人（必ず: スイッチ付き / なるべく: 減点）---
+        clashes = self._clashing_shift_pairs()
+        for pair in p.pairs:
+            a, b = pair["a"], pair["b"]
+            must = pair["strength"] == "must"
+            lit = self.switch({"kind": "pair", "day": None, "staffId": a, "unitId": None, "message": f"{names[a]}さんと{names[b]}さんの勤務時間を重ねないこと"}) if must else None
+            for d in range(1, D + 1):
+                for offset_a, ka, offset_b, kb in clashes:
+                    da, db = d + offset_a, d + offset_b
+                    if not (1 <= da <= D and 1 <= db <= D):
+                        continue
+                    both = [x[a, da, ka], x[b, db, kb]]
+                    if must:
+                        m.Add(sum(both) <= 1).OnlyEnforceIf(lit)
+                    else:
+                        clash = m.NewBoolVar("")
+                        m.Add(clash >= sum(both) - 1)
+                        self.penalties.append(WEIGHTS["pairOverlap"] * clash)
+
         # --- なるべく守る条件（減点）---
         W = WEIGHTS
         work = {(s["id"], d): sum(x[s["id"], d, k] for k in SHIFT_CODES if p.shifts[k]["isWorkDay"]) for s in p.staff for d in range(1, D + 1)}
@@ -412,6 +452,26 @@ class _Builder:
                         self.demand_checks.append((need, present))
 
         m.Minimize(10 * sum(self.penalties) + sum(self.fine_penalties) + SHORTAGE_WEIGHT_PER_TENTH * sum(self.shortages))
+
+    def _clashing_shift_pairs(self) -> list[tuple[int, str, int, str]]:
+        """
+        勤務時間が重なる勤務の組を、日のずれつきで返す。(Aの日のずれ, Aの勤務, Bの日のずれ, Bの勤務)
+        同じ日の組（早番と遅番など）と、前日の夜勤が翌朝まで続く分（前日の夜勤と翌日の早番など）を、
+        どちらの人から見ても数えられるように両向きで入れる
+        """
+        timed = [(k, t["start"], t["end"]) for k, t in self.p.shifts.items() if t["start"] is not None and t["end"] is not None]
+        result = []
+        for ka, sa, ea in timed:
+            for kb, sb, eb in timed:
+                if max(sa, sb) < min(ea, eb):
+                    result.append((0, ka, 0, kb))
+                # A が前日の勤務（24時を超えて続く）、B が当日の勤務
+                if max(sa - 1440, sb) < min(ea - 1440, eb):
+                    result.append((-1, ka, 0, kb))
+                # B が前日の勤務、A が当日の勤務
+                if max(sa, sb - 1440) < min(ea, eb - 1440):
+                    result.append((0, ka, -1, kb))
+        return result
 
     def _presence(self, members: list[str], d: int, minute: int) -> list[Any]:
         """その時間にいる人を表す変数の一覧（前日の夜勤の続きも含む）"""

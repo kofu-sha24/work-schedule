@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makePeriod } from "./period";
-import { checkSchedule, coverageBySlot, defaultSettings, fullTimeEquivalent, workDays, type IssueKind } from "./rules";
+import { checkSchedule, coverageBySlot, defaultSettings, fullTimeEquivalent, overlapOnDay, workDays, type IssueKind } from "./rules";
 import type { ScheduleCells, ShiftCode } from "./shifts";
 import type { ShiftRequest, Staff, Unit } from "./types";
 
@@ -156,5 +156,26 @@ describe("fullTimeEquivalent（常勤換算）", () => {
     const cells: ScheduleCells = {};
     for (let d = 1; d <= 21; d++) day(cells, d, { a1: "day", a2: "day" });
     expect(fullTimeEquivalent(cells, staff, period, settings)).toBeCloseTo(2);
+  });
+});
+
+describe("一緒に入れない組み合わせ", () => {
+  it("勤務時間の重なりを、前日の夜勤の続きも含めて数える", () => {
+    const cells = day(day({}, 1, { a1: "early", a2: "late" }), 2, {});
+    expect(overlapOnDay(cells, "a1", "a2", 1)).toBe(5 * 60); // 早番7〜16時と遅番11〜20時
+    const night = day(day({}, 1, { a1: "night" }), 2, { a1: "after", a2: "early" });
+    expect(overlapOnDay(night, "a1", "a2", 2)).toBe(3 * 60); // 夜勤明けの朝7〜10時
+    const touch = day({}, 1, { a1: "early", a2: "night" });
+    expect(overlapOnDay(touch, "a1", "a2", 1)).toBe(0); // 16時ちょうどで入れ替わる
+  });
+
+  it("必ず避ける組み合わせは赤、なるべく避ける組み合わせは黄", () => {
+    const cells = day({}, 3, { a1: "day", a2: "day" });
+    const run = (strength: "must" | "prefer") =>
+      checkSchedule({ cells, staff, units, requests: {}, period, settings, pairs: [{ id: "p", a: "a1", b: "a2", strength, note: "" }] }).filter(
+        (i) => i.kind === "pairOverlap",
+      );
+    expect(run("must").map((i) => [i.day, i.severity])).toEqual([[3, "error"]]);
+    expect(run("prefer").map((i) => [i.day, i.severity])).toEqual([[3, "warning"]]);
   });
 });

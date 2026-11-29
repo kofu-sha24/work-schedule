@@ -199,6 +199,38 @@ def test_carry_from_earlier_months_is_balanced(kind):
     assert count(cells, "s01") < count(cells, "s02"), (count(cells, "s01"), count(cells, "s02"))
 
 
+def overlaps(cells, a, b, days):
+    """2人の勤務時間が重なる日があるか（画面側の overlapOnDay と同じ考え方）"""
+    def iv(code, d):
+        t = SHIFTS[code]
+        if t["start"] is None:
+            return None
+        return ((d - 1) * 1440 + t["start"], (d - 1) * 1440 + t["end"])
+    spans = lambda i: [iv(cells[i][str(d)], d) for d in range(1, days + 1)]
+    return any(x and y and max(x[0], y[0]) < min(x[1], y[1]) for x in spans(a) for y in spans(b))
+
+
+def test_must_pair_never_overlaps():
+    data = copy.deepcopy(DEMO)
+    # 同じユニットの2人を、必ず一緒に入れない
+    data["pairs"] = [{"a": "s02", "b": "s03", "strength": "must"}]
+    result = solve(parse_problem(data), time_limit=9)
+    assert result["status"] == "ok"
+    assert_hard_rules(data, result["cells"])
+    assert not overlaps(result["cells"], "s02", "s03", DEMO["days"])
+
+
+def test_must_pair_conflict_is_explained():
+    data = copy.deepcopy(DEMO)
+    data["pairs"] = [{"a": "s02", "b": "s03", "strength": "must"}]
+    # 2人とも10日に日勤で固定すると、組めない
+    data["fixed"] = {"s02": {"10": "day"}, "s03": {"10": "day"}}
+    result = solve(parse_problem(data), time_limit=6)
+    assert result["status"] == "infeasible"
+    kinds = {c["kind"] for c in result["conflicts"]}
+    assert "pair" in kinds and "fixed" in kinds
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -213,6 +245,8 @@ def test_carry_from_earlier_months_is_balanced(kind):
         lambda d: d["demand"]["u1"][0].__setitem__(0, -1),
         lambda d: d.update(carry={"nobody": {"nights": 1}}),
         lambda d: d.update(carry={"s01": {"weekends": 99}}),
+        lambda d: d.update(pairs=[{"a": "s01", "b": "s01", "strength": "must"}]),
+        lambda d: d.update(pairs=[{"a": "s01", "b": "s02", "strength": "maybe"}]),
     ],
 )
 def test_invalid_input_is_rejected(change):

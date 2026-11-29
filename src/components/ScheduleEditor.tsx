@@ -47,7 +47,7 @@ function storeLocks(period: string, locks: Locks) {
  * 「自動で作る」を押すと、固定したマスを残して残りを自動作成（api/solve.py）で埋める。
  */
 export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
-  const { period, staff, units, requests, mode } = ctx;
+  const { period, staff, units, requests, mode, pairs } = ctx;
   const settings = useMemo(() => defaultSettings(units), [units]);
   const [cells, setCells] = useState<ScheduleCells>({});
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -112,8 +112,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
 
   const days = useMemo(() => Array.from({ length: period.daysInMonth }, (_, i) => i + 1), [period.daysInMonth]);
   const issues = useMemo(
-    () => checkSchedule({ cells, staff, units, requests, period, settings }),
-    [cells, staff, units, requests, period, settings],
+    () => checkSchedule({ cells, staff, units, requests, period, settings, pairs }),
+    [cells, staff, units, requests, period, settings, pairs],
   );
   const errors = issues.filter((i) => i.severity === "error");
   const warnings = issues.filter((i) => i.severity === "warning");
@@ -215,7 +215,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
       // 前の月が読めなくても、今月だけで組む
     }
     // 「手薄な時間帯」の画面で決めた必要人数も渡し、下回る時間帯が減るように組ませる
-    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings, careModel: loadCareModel(units), carry });
+    const result = await requestAutoSchedule({ period, staff, units, requests, fixed, settings, careModel: loadCareModel(units), carry, pairs });
     setSolving(false);
     setSolveResult(result);
     if (result.status === "ok") {

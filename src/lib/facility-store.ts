@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { demoFacility } from "./demo-data";
 import { getSupabase, isSupabaseEnabled } from "./supabase";
-import { QUALIFICATIONS, ROLES, type Staff, type Unit } from "./types";
+import { QUALIFICATIONS, ROLES, type Staff, type StaffPair, type Unit } from "./types";
 
 /**
  * 職員とユニットの読み書き（「職員」タブ）。
@@ -59,7 +59,7 @@ function writeDemo(next: DemoFacility) {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) listener();
+    if (e.key === KEY || e.key === PAIRS_KEY) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -77,6 +77,7 @@ export function useDemoFacility(): DemoFacility {
 export function resetDemoFacility() {
   try {
     window.localStorage.removeItem(KEY);
+    window.localStorage.removeItem(PAIRS_KEY);
   } catch {
     // 消せなくても画面はそのまま
   }
@@ -187,5 +188,87 @@ export async function deleteUnit(unitId: string, staff: Staff[]): Promise<void> 
     return;
   }
   const { error } = await getSupabase().from("units").delete().eq("id", unitId);
+  if (error) throw error;
+}
+
+/* ---------- 一緒に入れたくない組み合わせ（相性） ---------- */
+
+const PAIRS_KEY = "work-schedule:pairs";
+let pairsCache: { raw: string | null; value: StaffPair[] } | null = null;
+const NO_PAIRS: StaffPair[] = [];
+
+function cleanPair(p: StaffPair): StaffPair {
+  return { id: p.id, a: p.a, b: p.b, strength: p.strength === "must" ? "must" : "prefer", note: (p.note ?? "").trim().slice(0, 100) };
+}
+
+export function loadDemoPairs(): StaffPair[] {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(PAIRS_KEY);
+  } catch {
+    raw = null;
+  }
+  if (pairsCache && pairsCache.raw === raw) return pairsCache.value;
+  let value = NO_PAIRS;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as StaffPair[];
+      if (Array.isArray(parsed)) value = parsed.map(cleanPair);
+    } catch {
+      value = NO_PAIRS;
+    }
+  }
+  pairsCache = { raw, value };
+  return value;
+}
+
+function writeDemoPairs(next: StaffPair[]) {
+  try {
+    window.localStorage.setItem(PAIRS_KEY, JSON.stringify(next));
+  } catch {
+    throw new Error("このブラウザでは保存できませんでした");
+  }
+  listeners.forEach((l) => l());
+}
+
+export function useDemoPairs(): StaffPair[] {
+  return useSyncExternalStore(subscribe, loadDemoPairs, () => NO_PAIRS);
+}
+
+/** 同じ2人の組み合わせかどうか（順番は問わない） */
+export function samePair(p: { a: string; b: string }, q: { a: string; b: string }) {
+  return (p.a === q.a && p.b === q.b) || (p.a === q.b && p.b === q.a);
+}
+
+export function validatePair(p: StaffPair, existing: StaffPair[]): string | null {
+  if (!p.a || !p.b) return "2人を選んでください";
+  if (p.a === p.b) return "違う2人を選んでください";
+  if (existing.some((q) => q.id !== p.id && samePair(p, q))) return "この2人の組み合わせはもう登録されています";
+  if ((p.note ?? "").length > 100) return "メモは100文字までにしてください";
+  return null;
+}
+
+/** 組み合わせを追加・更新する。新しいものは id を空にして渡す */
+export async function savePair(input: StaffPair, existing: StaffPair[]): Promise<StaffPair> {
+  const problem = validatePair(input, existing);
+  if (problem) throw new Error(problem);
+  const p = cleanPair({ ...input, id: input.id || newId("p") });
+  if (!isSupabaseEnabled) {
+    const current = loadDemoPairs();
+    const exists = current.some((x) => x.id === p.id);
+    writeDemoPairs(exists ? current.map((x) => (x.id === p.id ? p : x)) : [...current, p]);
+    return p;
+  }
+  const { error } = await getSupabase().from("staff_pairs").upsert({ id: p.id, staff_a: p.a, staff_b: p.b, strength: p.strength, note: p.note });
+  if (error) throw error;
+  return p;
+}
+
+export async function deletePair(id: string): Promise<void> {
+  if (!isSupabaseEnabled) {
+    writeDemoPairs(loadDemoPairs().filter((p) => p.id !== id));
+    return;
+  }
+  const { error } = await getSupabase().from("staff_pairs").delete().eq("id", id);
   if (error) throw error;
 }

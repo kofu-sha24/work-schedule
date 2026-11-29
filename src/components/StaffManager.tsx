@@ -3,16 +3,16 @@
 import { useState } from "react";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { FIXED_GROUPS, groupName, groupOrderOf } from "@/lib/demo-data";
-import { deleteUnit, resetDemoFacility, saveStaff, saveUnit, setRetired, validateStaff } from "@/lib/facility-store";
+import { deletePair, deleteUnit, resetDemoFacility, savePair, saveStaff, saveUnit, setRetired, validatePair, validateStaff } from "@/lib/facility-store";
 import { errorMessage } from "@/lib/remote";
-import { QUALIFICATIONS, ROLES, type Staff, type Unit } from "@/lib/types";
+import { QUALIFICATIONS, ROLES, type Staff, type StaffPair, type Unit } from "@/lib/types";
 
 /**
  * 「職員」タブ。職員とユニットを追加・変更する。
  * 職員を消すときは「退職」にする（前の月の勤務表や公平性の集計を残すため）。
  */
 export default function StaffManager({ ctx }: { ctx: AdminContext }) {
-  const { allStaff, units, mode, reload } = ctx;
+  const { allStaff, units, mode, reload, pairs } = ctx;
   const [editing, setEditing] = useState<Staff | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "ng"; text: string } | null>(null);
 
@@ -162,6 +162,8 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
           </details>
         )}
       </section>
+
+      <PairSection pairs={pairs} staff={active} units={units} run={run} />
 
       <UnitSection units={units} staff={allStaff} run={run} />
 
@@ -420,6 +422,134 @@ function UnitSection({ units, staff, run }: { units: Unit[]; staff: Staff[]; run
         在籍している職員がいるユニットは消せません。先に職員の所属を変えるか、退職にしてください。
         ユニットを足したら、「手薄な時間帯」の介助の量の設定も確かめてください。
       </p>
+    </section>
+  );
+}
+
+/**
+ * 一緒に入れたくない組み合わせ（相性）。
+ * 2人を選び、「必ず避ける」か「なるべく避ける」を決める。勤務表のチェックと自動作成で使う。
+ */
+function PairSection({
+  pairs,
+  staff,
+  units,
+  run,
+}: {
+  pairs: StaffPair[];
+  staff: Staff[];
+  units: Unit[];
+  run: (action: () => Promise<unknown>, done: string) => Promise<boolean>;
+}) {
+  const empty: StaffPair = { id: "", a: "", b: "", strength: "prefer", note: "" };
+  const [draft, setDraft] = useState<StaffPair>(empty);
+  const nameOf = (id: string) => staff.find((s) => s.id === id)?.name;
+  const problem = validatePair(draft, pairs);
+  const visible = pairs.filter((p) => nameOf(p.a) && nameOf(p.b));
+  const selectClass = "rounded-lg border border-line bg-background px-2 py-1.5";
+
+  const options = groupOrderOf(units).map((g) => (
+    <optgroup key={g} label={groupName(g, units)}>
+      {staff
+        .filter((s) => s.unitId === g)
+        .map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+    </optgroup>
+  ));
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-bold">一緒に入れない組み合わせ（{visible.length}組）</h2>
+      <p className="text-sm text-muted">
+        2人の勤務時間が重ならないようにします（夜勤明けの朝も含みます）。「必ず避ける」は勤務表のチェックで赤になり、自動作成は必ず守ります。
+        「なるべく避ける」は黄で、自動作成はできるだけ守ります。人間関係の情報なので、この画面（管理者）にだけ出し、職員の画面には出しません。
+      </p>
+
+      {visible.length > 0 && (
+        <ul className="space-y-2">
+          {visible.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
+              <span className="font-bold">
+                {nameOf(p.a)} と {nameOf(p.b)}
+              </span>
+              <span className={`rounded px-2 py-0.5 text-xs font-bold ${p.strength === "must" ? "bg-ng text-ng-ink" : "bg-warn text-warn-ink"}`}>
+                {p.strength === "must" ? "必ず避ける" : "なるべく避ける"}
+              </span>
+              {p.note && <span className="text-muted">{p.note}</span>}
+              <span className="ml-auto flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    run(
+                      () => savePair({ ...p, strength: p.strength === "must" ? "prefer" : "must" }, pairs),
+                      `${nameOf(p.a)}さんと${nameOf(p.b)}さんを「${p.strength === "must" ? "なるべく避ける" : "必ず避ける"}」にしました。`,
+                    )
+                  }
+                  className="rounded-lg border border-line px-3 py-1"
+                >
+                  {p.strength === "must" ? "「なるべく」にする" : "「必ず」にする"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!window.confirm(`${nameOf(p.a)}さんと${nameOf(p.b)}さんの組み合わせを消します。よろしいですか？`)) return;
+                    run(() => deletePair(p.id), "組み合わせを消しました。");
+                  }}
+                  className="rounded-lg border border-line px-3 py-1 text-ng-ink"
+                >
+                  消す
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (problem) return;
+          const ok = await run(() => savePair(draft, pairs), `${nameOf(draft.a)}さんと${nameOf(draft.b)}さんを登録しました。`);
+          if (ok) setDraft(empty);
+        }}
+        className="space-y-3 rounded-xl border border-line bg-surface p-4 text-sm"
+        aria-label="一緒に入れない組み合わせを登録する"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="1人目" value={draft.a} onChange={(e) => setDraft({ ...draft, a: e.target.value })} className={selectClass}>
+            <option value="">1人目を選ぶ</option>
+            {options}
+          </select>
+          <span>と</span>
+          <select aria-label="2人目" value={draft.b} onChange={(e) => setDraft({ ...draft, b: e.target.value })} className={selectClass}>
+            <option value="">2人目を選ぶ</option>
+            {options}
+          </select>
+          <span>を同じ時間に入れない</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-4" role="radiogroup" aria-label="強さ">
+          {(["prefer", "must"] as const).map((k) => (
+            <label key={k} className="flex items-center gap-1">
+              <input type="radio" name="pair-strength" checked={draft.strength === k} onChange={() => setDraft({ ...draft, strength: k })} />
+              {k === "must" ? "必ず避ける" : "なるべく避ける"}
+            </label>
+          ))}
+        </div>
+        <input
+          aria-label="メモ（任意）"
+          value={draft.note}
+          onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+          placeholder="メモ（任意。例: 新人どうしは避けたい）"
+          className="w-full rounded-lg border border-line bg-background px-3 py-2"
+        />
+        {draft.a && draft.b && problem && <p className="text-ng-ink">{problem}</p>}
+        <button type="submit" disabled={!!problem} className="rounded-lg bg-accent px-4 py-2 font-bold text-white disabled:opacity-50">
+          登録する
+        </button>
+      </form>
     </section>
   );
 }

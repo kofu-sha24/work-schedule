@@ -1,6 +1,6 @@
 import type { Period } from "./period";
 import { shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
-import type { ShiftRequest, Staff, Unit } from "./types";
+import type { ShiftRequest, Staff, StaffPair, Unit } from "./types";
 
 /**
  * 勤務表のルールチェック。
@@ -55,6 +55,7 @@ export type IssueKind =
   | "tooManyConsecutive"
   | "noRestAfterNight"
   | "targetDaysOver"
+  | "pairOverlap"
   | "targetDaysOff";
 
 export interface Issue {
@@ -87,6 +88,36 @@ export function presentAt(cells: ScheduleCells, staffId: string, day: number, mi
     if (y.start !== null && y.end !== null && y.end > 24 * 60 && minute < y.end - 24 * 60) return true;
   }
   return false;
+}
+
+/** ある日の勤務の時間（月の初めからの分）。休みと明けは null（明けの時間は前日の夜勤に含まれる） */
+function shiftInterval(code: ShiftCode | undefined, day: number): [number, number] | null {
+  if (!code) return null;
+  const t = shiftTypes[code];
+  if (t.start === null || t.end === null) return null;
+  return [(day - 1) * 1440 + t.start, (day - 1) * 1440 + t.end];
+}
+
+/**
+ * 2人の勤務時間がその日に重なるか。前日の夜勤が翌朝まで続く分も見る。
+ * 重なった時間（分）を返す。重ならなければ 0
+ */
+export function overlapOnDay(cells: ScheduleCells, a: string, b: string, day: number): number {
+  const ia = [shiftInterval(cells[a]?.[day], day), shiftInterval(cells[a]?.[day - 1], day - 1)];
+  const ib = [shiftInterval(cells[b]?.[day], day), shiftInterval(cells[b]?.[day - 1], day - 1)];
+  const dayStart = (day - 1) * 1440;
+  const dayEnd = day * 1440;
+  let total = 0;
+  ia.forEach((x) =>
+    ib.forEach((y) => {
+      if (!x || !y) return;
+      // その日（0時〜24時）の中で重なる分だけを数える（前日分は前日に数える）
+      const from = Math.max(x[0], y[0], dayStart);
+      const to = Math.min(x[1], y[1], dayEnd);
+      if (to > from) total += to - from;
+    }),
+  );
+  return total;
 }
 
 /** 日中の時間帯の区切り（分）の一覧 */
@@ -152,8 +183,10 @@ export function checkSchedule(input: {
   requests: Record<string, ShiftRequest>;
   period: Period;
   settings: RuleSettings;
+  /** 一緒に入れたくない組み合わせ */
+  pairs?: StaffPair[];
 }): Issue[] {
-  const { cells, staff, units, requests, period, settings } = input;
+  const { cells, staff, units, requests, period, settings, pairs = [] } = input;
   const issues: Issue[] = [];
   const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
   const unitName = (id: string) => units.find((u) => u.id === id)?.name ?? id;
@@ -174,6 +207,24 @@ export function checkSchedule(input: {
           staffId: null,
           unitId: unit.id,
           message: `${unitName(unit.id)}ユニットに職員がいない時間があります（${formatMinutes(from)}〜${formatMinutes(to)}のうち${gaps.length * settings.slotMinutes}分）`,
+        });
+      }
+    });
+
+    // 一緒に入れたくない2人の勤務時間が重なっていないか
+    pairs.forEach((p) => {
+      const a = staff.find((s) => s.id === p.a);
+      const b = staff.find((s) => s.id === p.b);
+      if (!a || !b) return;
+      const minutes = overlapOnDay(cells, a.id, b.id, day);
+      if (minutes > 0) {
+        issues.push({
+          kind: "pairOverlap",
+          severity: p.strength === "must" ? "error" : "warning",
+          day,
+          staffId: a.id,
+          unitId: a.unitId,
+          message: `${a.name}さんと${b.name}さんの勤務時間が重なっています（${Math.round((minutes / 60) * 10) / 10}時間・一緒に入れない組み合わせ）`,
         });
       }
     });
