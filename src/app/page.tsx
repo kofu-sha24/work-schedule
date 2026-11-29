@@ -121,15 +121,35 @@ export default function Home() {
         </p>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">できること</h2>
-        <div className="space-y-4">
-          {featureGroups.map((g) => (
-            <div key={g.title} className="rounded-lg border border-line bg-surface p-4">
-              <p className="font-bold">{g.title}</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
+      <section aria-labelledby="features-title" className="space-y-4 rounded-2xl border-2 border-accent bg-accent/5 p-4 sm:p-6">
+        <div className="space-y-1">
+          <p className="text-xs font-bold tracking-[0.2em] text-accent">FEATURES</p>
+          <h2 id="features-title" className="text-xl font-bold sm:text-2xl">
+            できること
+            <span className="ml-2 align-middle text-sm font-bold text-accent">
+              {featureGroups.length}つの分野・{featureGroups.reduce((n, g) => n + g.items.length, 0)}の機能
+            </span>
+          </h2>
+          <p className="text-sm text-muted">勤務表づくりの「集める・作る・届ける」と、その前後まで。</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {featureGroups.map((g, i) => (
+            <div
+              key={g.title}
+              className={`rounded-xl border-t-4 border-accent bg-surface p-4 shadow-sm ${i === featureGroups.length - 1 && featureGroups.length % 2 === 1 ? "sm:col-span-2" : ""}`}
+            >
+              <p className="flex items-center gap-2 text-lg font-bold text-accent">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-sm text-white">{i + 1}</span>
+                {g.title}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm leading-relaxed">
                 {g.items.map((item) => (
-                  <li key={item}>{item}</li>
+                  <li key={item} className="flex gap-2">
+                    <span aria-hidden className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+                      ✓
+                    </span>
+                    <span>{item}</span>
+                  </li>
                 ))}
               </ul>
             </div>
