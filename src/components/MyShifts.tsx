@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { formatDateTime, weekdayLabel, weekdayOf } from "@/lib/period";
 import { errorMessage, fetchPublishedShiftsByToken } from "@/lib/remote";
 import { loadPublishedForStaffLocal, type PublishedShifts } from "@/lib/schedule-store";
-import { shiftOrder, shiftTypes } from "@/lib/shifts";
+import { shiftOrder, shiftTypes, type ShiftCode } from "@/lib/shifts";
 
 type Source = { kind: "demo"; staffId: string } | { kind: "token"; token: string };
 
@@ -80,11 +80,12 @@ function MonthCalendar({ published }: { published: PublishedShifts }) {
           return (
             <div
               key={day}
-              className={`flex aspect-square flex-col items-center justify-center rounded-lg border border-line ${t ? t.className : ""}`}
+              className={`flex min-h-16 flex-col items-center justify-center rounded-lg border border-line px-0.5 py-1 sm:min-h-20 ${t ? t.className : ""}`}
               aria-label={`${period.month}月${day}日、${t ? t.label : "未定"}`}
             >
               <span className="text-[11px] leading-none">{day}</span>
-              <span className="text-sm leading-tight font-bold">{t ? t.symbol : "－"}</span>
+              <span className="text-base leading-tight font-bold sm:text-lg">{t ? t.symbol : "－"}</span>
+              {code && <ShiftTime code={code} />}
             </div>
           );
         })}
@@ -103,5 +104,19 @@ function MonthCalendar({ published }: { published: PublishedShifts }) {
           ))}
       </ul>
     </section>
+  );
+}
+
+/** マスの中に小さく出す勤務時間（2行）。休みは出さない */
+function ShiftTime({ code }: { code: ShiftCode }) {
+  const t = shiftTypes[code];
+  const fmt = (m: number) => `${m >= 24 * 60 ? "翌" : ""}${Math.floor((m % (24 * 60)) / 60)}:${String(m % 60).padStart(2, "0")}`;
+  if (code === "after") return <span className="text-[9px] leading-tight sm:text-[10px]">〜10:00</span>;
+  if (t.start === null || t.end === null) return null;
+  return (
+    <span className="text-center text-[9px] leading-tight sm:text-[10px]">
+      {fmt(t.start)}
+      <br />〜{fmt(t.end)}
+    </span>
   );
 }

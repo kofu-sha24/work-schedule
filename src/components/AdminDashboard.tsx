@@ -10,6 +10,7 @@ import { buildPastSampleSchedule, demoRotationOffsets } from "@/lib/sample-sched
 import { previousPeriods, storePastSchedulesForDemo } from "@/lib/schedule-store";
 import { replaceAllRequests, saveRequest } from "@/lib/storage";
 import type { ShiftRequest, Staff, Unit } from "@/lib/types";
+import DemoPanel, { demoButtonClass, demoPrimaryButtonClass } from "@/components/DemoPanel";
 import AdminGate, { type AdminContext, type AdminMode } from "./AdminGate";
 
 export default function AdminDashboard() {
@@ -30,9 +31,9 @@ function DashboardPage({ ctx }: { ctx: AdminContext }) {
   }
   return (
     <div className="space-y-6">
+      {ctx.mode.kind === "demo" && <DemoControls period={ctx.period} staff={ctx.staff} />}
       <Dashboard period={ctx.period} staff={ctx.staff} units={ctx.units} requests={ctx.requests} mode={ctx.mode} onProxy={openProxy} />
       <ProxyRequest ctx={ctx} staffId={proxyId} onSelect={setProxyId} sectionRef={proxyRef} />
-      {ctx.mode.kind === "demo" && <DemoControls period={ctx.period} staff={ctx.staff} />}
     </div>
   );
 }
@@ -384,59 +385,51 @@ function DemoControls({ period, staff }: { period: Period; staff: Staff[] }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [pastNote, setPastNote] = useState<string | null>(null);
   return (
-    <section className="space-y-2 rounded-xl border border-dashed border-line p-4">
-      <h2 className="text-sm font-bold">デモ用の操作</h2>
-      <p className="text-xs text-muted">データはこのブラウザの中だけに保存されます。</p>
-      <div className="flex flex-wrap gap-2">
+    <DemoPanel note="データはこのブラウザの中だけに保存されます。まず「サンプルの提出データを入れる」を押すと、職員の約7割が提出した状態を試せます。">
+      <button
+        type="button"
+        onClick={() => {
+          replaceAllRequests(period.key, buildSampleRequests(period, staff));
+          setConfirmClear(false);
+        }}
+        className={demoPrimaryButtonClass}
+      >
+        サンプルの提出データを入れる
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          const periods = previousPeriods(period, 5);
+          storePastSchedulesForDemo(periods.map((p) => ({ period: p, cells: buildPastSampleSchedule(staff, p, demoRotationOffsets) })));
+          const first = periods[periods.length - 1];
+          setPastNote(`${first.year}年${first.month}月〜${periods[0].month}月の勤務表を入れました。公平性の画面で「直近3か月」「直近6か月」を選ぶと、合計で比べられます。`);
+        }}
+        className={demoButtonClass}
+      >
+        前の月のサンプル勤務表を入れる
+      </button>
+      {confirmClear ? (
         <button
           type="button"
           onClick={() => {
-            replaceAllRequests(period.key, buildSampleRequests(period, staff));
+            replaceAllRequests(period.key, {});
             setConfirmClear(false);
           }}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white"
+          className="rounded-lg bg-ng px-4 py-2 text-sm font-bold text-ng-ink"
         >
-          サンプルの提出データを入れる
+          本当にすべて消す
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            const periods = previousPeriods(period, 5);
-            storePastSchedulesForDemo(periods.map((p) => ({ period: p, cells: buildPastSampleSchedule(staff, p, demoRotationOffsets) })));
-            const first = periods[periods.length - 1];
-            setPastNote(`${first.year}年${first.month}月〜${periods[0].month}月の勤務表を入れました。公平性の画面で「直近3か月」「直近6か月」を選ぶと、合計で比べられます。`);
-          }}
-          className="rounded-lg border border-accent px-4 py-2 text-sm font-bold text-accent"
-        >
-          前の月のサンプル勤務表を入れる
+      ) : (
+        <button type="button" onClick={() => setConfirmClear(true)} className={demoButtonClass}>
+          提出データをすべて消す
         </button>
-        {confirmClear ? (
-          <button
-            type="button"
-            onClick={() => {
-              replaceAllRequests(period.key, {});
-              setConfirmClear(false);
-            }}
-            className="rounded-lg bg-ng px-4 py-2 text-sm font-bold text-ng-ink"
-          >
-            本当にすべて消す
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmClear(true)}
-            className="rounded-lg border border-line px-4 py-2 text-sm font-bold"
-          >
-            提出データをすべて消す
-          </button>
-        )}
-      </div>
+      )}
       {pastNote && (
-        <p className="text-xs text-ok-ink" role="status">
+        <p className="w-full text-xs font-bold" role="status">
           {pastNote}
         </p>
       )}
-    </section>
+    </DemoPanel>
   );
 }
 
