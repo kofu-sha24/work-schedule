@@ -7,7 +7,7 @@ import { getSupabase, isSupabaseEnabled } from "./supabase";
 import { QUALIFICATIONS, ROLES, type Staff, type StaffPair, type Unit } from "./types";
 
 /**
- * 職員とユニットの読み書き（「職員」タブ）。
+ * 職員とユニットの読み書き（「職員情報」タブ）。
  * デモモードはブラウザ（localStorage）に、最初はデモ施設の定義を写して保存する。
  * 本番モードは Supabase の staff・units 表に書く（管理者だけが書ける）。
  */

@@ -21,7 +21,7 @@ export interface AdminContext {
   period: Period;
   /** 在籍している職員（退職した人は入れない） */
   staff: Staff[];
-  /** 退職した人も含めた全員（「職員」タブで使う） */
+  /** 退職した人も含めた全員（「職員情報」タブで使う） */
   allStaff: Staff[];
   /** 一緒に入れたくない組み合わせ */
   pairs: StaffPair[];
@@ -55,7 +55,7 @@ function AdminTabs() {
     { href: "/admin/schedule", label: "勤務表" },
     { href: "/admin/heatmap", label: "手薄な時間帯" },
     { href: "/admin/fairness", label: "公平性" },
-    { href: "/admin/staff", label: "職員" },
+    { href: "/admin/staff", label: "職員情報" },
   ];
   return (
     <nav className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-surface p-1.5 shadow-sm sm:grid-cols-5" aria-label="管理者メニュー">

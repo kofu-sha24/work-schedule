@@ -8,7 +8,7 @@ import { errorMessage } from "@/lib/remote";
 import { QUALIFICATIONS, ROLES, type Staff, type StaffPair, type Unit } from "@/lib/types";
 
 /**
- * 「職員」タブ。職員とユニットを追加・変更する。
+ * 「職員情報」タブ。職員とユニットを追加・変更する。
  * 職員を消すときは「退職」にする（前の月の勤務表や公平性の集計を残すため）。
  */
 export default function StaffManager({ ctx }: { ctx: AdminContext }) {
@@ -50,11 +50,23 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h1 className="text-xl font-bold">職員とユニット</h1>
+        <h1 className="text-xl font-bold">職員情報</h1>
         <p className="text-sm text-muted">
-          職員の追加・変更と、ユニットの追加・変更ができます。辞めた人は「退職にする」で、今後の勤務表や希望の提出から外れます（前の月の記録は残ります）。
+          職員の追加・変更、一緒に入れない組み合わせの登録、ユニットの追加・削除がこの1ページでできます。辞めた人は「退職にする」で、今後の勤務表や希望の提出から外れます（前の月の記録は残ります）。
           {mode.kind === "remote" && " 追加した人の専用URLは、提出状況の画面でコピーできます。"}
         </p>
+        <nav aria-label="このページの内容" className="flex flex-wrap items-center gap-2 pt-2 text-sm">
+          <span className="font-bold">このページでできること:</span>
+          {[
+            { href: "#staff-list", label: "職員の追加・変更" },
+            { href: "#staff-pairs", label: "一緒に入れない組み合わせ" },
+            { href: "#units", label: "ユニットの追加・削除" },
+          ].map((l) => (
+            <a key={l.href} href={l.href} className="rounded-full border border-accent px-3 py-1 font-bold text-accent hover:bg-accent hover:text-white">
+              {l.label} ↓
+            </a>
+          ))}
+        </nav>
       </div>
 
       {message && (
@@ -63,7 +75,7 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
         </p>
       )}
 
-      <section className="space-y-3">
+      <section id="staff-list" className="scroll-mt-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">職員（{active.length}人）</h2>
           <button type="button" onClick={startNew} className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white">
@@ -324,7 +336,7 @@ function UnitSection({ units, staff, run }: { units: Unit[]; staff: Staff[]; run
   const inputClass = "rounded-lg border border-line bg-background px-2 py-1.5";
 
   return (
-    <section className="space-y-3">
+    <section id="units" className="scroll-mt-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">ユニット（{units.length}）</h2>
         <button type="button" onClick={() => setAdding({ id: "", name: "", residents: 10 })} className="rounded-lg border-2 border-accent px-4 py-2 text-sm font-bold text-accent">
@@ -467,52 +479,12 @@ function PairSection({
   ));
 
   return (
-    <section className="space-y-3">
+    <section id="staff-pairs" className="scroll-mt-4 space-y-3">
       <h2 className="text-lg font-bold">一緒に入れない組み合わせ（{visible.length}組）</h2>
       <p className="text-sm text-muted">
         2人の勤務時間が重ならないようにします（夜勤明けの朝も含みます）。「必ず避ける」は勤務表のチェックで赤になり、自動作成は必ず守ります。
         「なるべく避ける」は黄で、自動作成はできるだけ守ります。人間関係の情報なので、この画面（管理者）にだけ出し、職員の画面には出しません。
       </p>
-
-      {visible.length > 0 && (
-        <ul className="space-y-2">
-          {visible.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
-              <span className="font-bold">
-                {nameOf(p.a)} と {nameOf(p.b)}
-              </span>
-              <span className={`rounded px-2 py-0.5 text-xs font-bold ${p.strength === "must" ? "bg-ng text-ng-ink" : "bg-warn text-warn-ink"}`}>
-                {p.strength === "must" ? "必ず避ける" : "なるべく避ける"}
-              </span>
-              {p.note && <span className="text-muted">{p.note}</span>}
-              <span className="ml-auto flex gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    run(
-                      () => savePair({ ...p, strength: p.strength === "must" ? "prefer" : "must" }, pairs),
-                      `${nameOf(p.a)}さんと${nameOf(p.b)}さんを「${p.strength === "must" ? "なるべく避ける" : "必ず避ける"}」にしました。`,
-                    )
-                  }
-                  className="rounded-lg border border-line px-3 py-1"
-                >
-                  {p.strength === "must" ? "「なるべく」にする" : "「必ず」にする"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!window.confirm(`${nameOf(p.a)}さんと${nameOf(p.b)}さんの組み合わせを消します。よろしいですか？`)) return;
-                    run(() => deletePair(p.id), "組み合わせを消しました。");
-                  }}
-                  className="rounded-lg border border-line px-3 py-1 text-ng-ink"
-                >
-                  消す
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
 
       <form
         onSubmit={async (e) => {
@@ -556,6 +528,46 @@ function PairSection({
           登録する
         </button>
       </form>
+
+      {visible.length > 0 && (
+        <ul className="space-y-2">
+          {visible.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
+              <span className="font-bold">
+                {nameOf(p.a)} と {nameOf(p.b)}
+              </span>
+              <span className={`rounded px-2 py-0.5 text-xs font-bold ${p.strength === "must" ? "bg-ng text-ng-ink" : "bg-warn text-warn-ink"}`}>
+                {p.strength === "must" ? "必ず避ける" : "なるべく避ける"}
+              </span>
+              {p.note && <span className="text-muted">{p.note}</span>}
+              <span className="ml-auto flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    run(
+                      () => savePair({ ...p, strength: p.strength === "must" ? "prefer" : "must" }, pairs),
+                      `${nameOf(p.a)}さんと${nameOf(p.b)}さんを「${p.strength === "must" ? "なるべく避ける" : "必ず避ける"}」にしました。`,
+                    )
+                  }
+                  className="rounded-lg border border-line px-3 py-1"
+                >
+                  {p.strength === "must" ? "「なるべく」にする" : "「必ず」にする"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!window.confirm(`${nameOf(p.a)}さんと${nameOf(p.b)}さんの組み合わせを消します。よろしいですか？`)) return;
+                    run(() => deletePair(p.id), "組み合わせを消しました。");
+                  }}
+                  className="rounded-lg border border-line px-3 py-1 text-ng-ink"
+                >
+                  消す
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
