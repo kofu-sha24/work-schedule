@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DemoPanel, { demoButtonClass } from "@/components/DemoPanel";
 import { GuideSection, PageGuide } from "@/components/PageGuide";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { FIXED_GROUPS, groupName, groupOrderOf } from "@/lib/demo-data";
@@ -50,6 +51,23 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
 
   return (
     <div className="space-y-8">
+      {mode.kind === "demo" && (
+        <DemoPanel note="追加・変更した職員やユニットは、このブラウザの中だけに保存されます。">
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm("職員とユニットを最初の状態に戻します。よろしいですか？")) return;
+              resetDemoFacility();
+              setEditing(null);
+              setMessage({ tone: "ok", text: "職員とユニットを最初の状態に戻しました。" });
+            }}
+            className={demoButtonClass}
+          >
+            職員とユニットを最初の状態に戻す
+          </button>
+        </DemoPanel>
+      )}
+
       <div className="space-y-1">
         <h1 className="text-xl font-bold">職員情報</h1>
         <p className="text-sm text-muted">
@@ -179,23 +197,6 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
 
       <UnitSection units={units} staff={allStaff} run={run} />
 
-      {mode.kind === "demo" && (
-        <section className="space-y-2 rounded-xl border border-dashed border-line p-4">
-          <h2 className="text-sm font-bold">デモ用の操作</h2>
-          <button
-            type="button"
-            onClick={() => {
-              if (!window.confirm("職員とユニットを最初の状態に戻します。よろしいですか？")) return;
-              resetDemoFacility();
-              setEditing(null);
-              setMessage({ tone: "ok", text: "職員とユニットを最初の状態に戻しました。" });
-            }}
-            className="rounded-lg border border-line px-4 py-2 text-sm font-bold"
-          >
-            職員とユニットを最初の状態に戻す
-          </button>
-        </section>
-      )}
     </div>
   );
 }

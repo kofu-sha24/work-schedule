@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
+import DemoPanel, { demoPrimaryButtonClass } from "@/components/DemoPanel";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { requestLabels } from "@/components/request-labels";
 import ScrollFrame from "@/components/ScrollFrame";
@@ -305,6 +306,20 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
 
   return (
     <div className="space-y-6">
+      {mode.kind === "demo" && (
+        <DemoPanel note="「サンプルの勤務表を入れる」で、ルール違反が残った状態の勤務表を試せます。「自動で作る」（下の道具の欄）を押すと、違反のない勤務表に組み直します。">
+          <button
+            type="button"
+            onClick={() => {
+              update(buildSampleSchedule(staff, period, demoRotationOffsets));
+              setLocks({});
+            }}
+            className={demoPrimaryButtonClass}
+          >
+            サンプルの勤務表を入れる
+          </button>
+        </DemoPanel>
+      )}
       <div className="space-y-1">
         <h1 className="text-xl font-bold">
           {period.year}年{period.month}月の勤務表
@@ -414,18 +429,6 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           <button type="button" onClick={fillRestWithOff} className="rounded-lg border border-line px-3 py-2 text-sm">
             空いたマスを休みにする
           </button>
-          {mode.kind === "demo" && (
-            <button
-              type="button"
-              onClick={() => {
-                update(buildSampleSchedule(staff, period, demoRotationOffsets));
-                setLocks({});
-              }}
-              className="rounded-lg border border-line px-3 py-2 text-sm"
-            >
-              サンプルの勤務表を入れる
-            </button>
-          )}
           <button type="button" onClick={clearAll} className="rounded-lg border border-line px-3 py-2 text-sm text-ng-ink">
             すべて消す
           </button>

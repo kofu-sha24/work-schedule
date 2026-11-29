@@ -25,6 +25,10 @@
   --shift-after-ink: #6b5a9a;
   --warn: #fff6cc;
   --warn-ink: #7a5d00;
+  /* デモ用の操作だけに使う色（サイトのほかの場所では使わない） */
+  --demo: #fdeefa;
+  --demo-ink: #9d1a7e;
+  --demo-line: #d63fb0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -53,6 +57,9 @@
     --shift-after-ink: #c2b6e6;
     --warn: #3d3510;
     --warn-ink: #ffe38a;
+    --demo: #3a1833;
+    --demo-ink: #ffb0ec;
+    --demo-line: #e56cc9;
   }
 }
 
@@ -81,6 +88,9 @@
   --color-shift-after-ink: var(--shift-after-ink);
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
+  --color-demo: var(--demo);
+  --color-demo-ink: var(--demo-ink);
+  --color-demo-line: var(--demo-line);
   --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
     "Yu Gothic UI", Meiryo, system-ui, sans-serif;
 }
