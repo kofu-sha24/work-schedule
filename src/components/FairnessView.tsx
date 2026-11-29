@@ -75,28 +75,34 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="まとめて見る期間">
-        <span className="text-sm font-bold">期間</span>
-        {FAIRNESS_WINDOWS.map((w) => (
-          <button
-            key={w}
-            type="button"
-            role="radio"
-            aria-checked={windowMonths === w}
-            onClick={() => setWindowMonths(w)}
-            className={`rounded-full border-2 px-4 py-1.5 text-sm font-bold ${
-              windowMonths === w ? "border-accent bg-accent text-white" : "border-line bg-surface"
-            }`}
-          >
-            {w === 1 ? "今月だけ" : `直近${w}か月`}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-muted">
-        {months === 1
-          ? "この月だけで比べます。自動作成も、前の月の偏りは考えずに組みます。"
-          : `前の${months - 1}か月の勤務表と合わせて数えます。自動作成も、前の月までに土日や夜勤が多かった人を今月は少なめに、少なかった人を多めにして、${months}か月の合計がそろうように組みます。`}
-      </p>
+      <section aria-labelledby="fairness-window-title" className="space-y-3 rounded-xl border-2 border-accent bg-surface p-4 shadow-sm">
+        <div className="space-y-1">
+          <h2 id="fairness-window-title" className="font-bold text-accent">比べる期間を選ぶ（何か月かを通して平等にする）</h2>
+          <p className="text-xs text-muted">ここで選んだ期間は、下の表と、勤務表の「自動で作る」の両方に使われます。</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="まとめて見る期間">
+          {FAIRNESS_WINDOWS.map((w) => (
+            <button
+              key={w}
+              type="button"
+              role="radio"
+              aria-checked={windowMonths === w}
+              onClick={() => setWindowMonths(w)}
+              className={`rounded-full border-2 px-5 py-2 font-bold ${
+                windowMonths === w ? "border-accent bg-accent text-white" : "border-line bg-background"
+              }`}
+            >
+              {windowMonths === w && "✓ "}
+              {w === 1 ? "今月だけ" : `直近${w}か月`}
+            </button>
+          ))}
+        </div>
+        <p className="text-sm">
+          {months === 1
+            ? "この月だけで比べます。自動作成も、前の月の偏りは考えずに組みます。"
+            : `前の${months - 1}か月の勤務表と合わせて数えます。自動作成も、前の月までに土日や夜勤が多かった人を今月は少なめに、少なかった人を多めにして、${months}か月の合計がそろうように組みます。`}
+        </p>
+      </section>
       {missing > 0 && (
         <p className="rounded-lg bg-warn px-3 py-2 text-sm text-warn-ink">
           前の{months - 1}か月のうち、{missing}か月分の勤務表が保存されていないので、その月は数えていません。

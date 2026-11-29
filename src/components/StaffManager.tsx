@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { GuideSection, PageGuide } from "@/components/PageGuide";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { FIXED_GROUPS, groupName, groupOrderOf } from "@/lib/demo-data";
 import { deletePair, deleteUnit, resetDemoFacility, savePair, saveStaff, saveUnit, setRetired, validatePair, validateStaff } from "@/lib/facility-store";
@@ -55,19 +56,15 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
           職員の追加・変更、一緒に入れない組み合わせの登録、ユニットの追加・削除がこの1ページでできます。辞めた人は「退職にする」で、今後の勤務表や希望の提出から外れます（前の月の記録は残ります）。
           {mode.kind === "remote" && " 追加した人の専用URLは、提出状況の画面でコピーできます。"}
         </p>
-        <nav aria-label="このページの内容" className="flex flex-wrap items-center gap-2 pt-2 text-sm">
-          <span className="font-bold">このページでできること:</span>
-          {[
-            { href: "#staff-list", label: "職員の追加・変更" },
-            { href: "#staff-pairs", label: "一緒に入れない組み合わせ" },
-            { href: "#units", label: "ユニットの追加・削除" },
-          ].map((l) => (
-            <a key={l.href} href={l.href} className="rounded-full border border-accent px-3 py-1 font-bold text-accent hover:bg-accent hover:text-white">
-              {l.label} ↓
-            </a>
-          ))}
-        </nav>
       </div>
+
+      <PageGuide
+        items={[
+          { id: "staff-list", label: "職員の追加・変更", note: "役職・夜勤・週の勤務日数、退職" },
+          { id: "staff-pairs", label: "一緒に入れない組み合わせ", note: "同じ時間に入れたくない2人" },
+          { id: "units", label: "ユニットの追加・削除", note: "名前と入居者数" },
+        ]}
+      />
 
       {message && (
         <p className={`rounded-lg px-3 py-2 text-sm ${message.tone === "ok" ? "bg-ok text-ok-ink" : "bg-ng text-ng-ink"}`} role="status">
@@ -75,13 +72,16 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
         </p>
       )}
 
-      <section id="staff-list" className="scroll-mt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">職員（{active.length}人）</h2>
+      <GuideSection
+        id="staff-list"
+        number={1}
+        title={`職員（${active.length}人）`}
+        action={
           <button type="button" onClick={startNew} className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white">
             ＋ 職員を追加
           </button>
-        </div>
+        }
+      >
 
         {editing && (
           <StaffForm
@@ -173,7 +173,7 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
             </ul>
           </details>
         )}
-      </section>
+      </GuideSection>
 
       <PairSection pairs={pairs} staff={active} units={units} run={run} />
 
@@ -336,13 +336,16 @@ function UnitSection({ units, staff, run }: { units: Unit[]; staff: Staff[]; run
   const inputClass = "rounded-lg border border-line bg-background px-2 py-1.5";
 
   return (
-    <section id="units" className="scroll-mt-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">ユニット（{units.length}）</h2>
+    <GuideSection
+      id="units"
+      number={3}
+      title={`ユニット（${units.length}）`}
+      action={
         <button type="button" onClick={() => setAdding({ id: "", name: "", residents: 10 })} className="rounded-lg border-2 border-accent px-4 py-2 text-sm font-bold text-accent">
           ＋ ユニットを追加
         </button>
-      </div>
+      }
+    >
       <p className="text-sm text-muted">
         ユニットの数は、配置基準（各ユニットに日中は常時1人、夜勤は2ユニットに1人）と、介助の量から出す必要人数の計算に使います。いまの夜勤の必要人数は{Math.ceil(units.length / 2)}人です。
         看護・遊軍・その他の職種は、決まった区分なので変えられません。
@@ -440,7 +443,7 @@ function UnitSection({ units, staff, run }: { units: Unit[]; staff: Staff[]; run
         在籍している職員がいるユニットは消せません。先に職員の所属を変えるか、退職にしてください。
         ユニットを足したら、「手薄な時間帯」の介助の量の設定も確かめてください。
       </p>
-    </section>
+    </GuideSection>
   );
 }
 
@@ -479,8 +482,7 @@ function PairSection({
   ));
 
   return (
-    <section id="staff-pairs" className="scroll-mt-4 space-y-3">
-      <h2 className="text-lg font-bold">一緒に入れない組み合わせ（{visible.length}組）</h2>
+    <GuideSection id="staff-pairs" number={2} title={`一緒に入れない組み合わせ（${visible.length}組）`}>
       <p className="text-sm text-muted">
         2人の勤務時間が重ならないようにします（夜勤明けの朝も含みます）。「必ず避ける」は勤務表のチェックで赤になり、自動作成は必ず守ります。
         「なるべく避ける」は黄で、自動作成はできるだけ守ります。人間関係の情報なので、この画面（管理者）にだけ出し、職員の画面には出しません。
@@ -568,7 +570,7 @@ function PairSection({
           ))}
         </ul>
       )}
-    </section>
+    </GuideSection>
   );
 }
 

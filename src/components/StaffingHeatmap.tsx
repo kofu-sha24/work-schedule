@@ -1,5 +1,6 @@
 "use client";
 
+import { GuideSection, PageGuide } from "@/components/PageGuide";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
@@ -123,6 +124,13 @@ export default function StaffingHeatmap({ ctx }: { ctx: AdminContext }) {
         </p>
       )}
 
+      <PageGuide
+        items={[
+          { id: "heatmap-grid", label: "時間帯ごとの人数", note: "30分ごとに、足りているかを色で見る" },
+          { id: "care-model", label: "必要人数の出し方を見る・直す", note: "介助の時間や入浴日を施設に合わせる" },
+        ]}
+      />
+
       <section className="grid gap-3 sm:grid-cols-3" aria-label="まとめ">
         <div className="rounded-xl border border-line bg-surface p-4">
           <div className="text-sm text-muted">人が足りない時間（30分単位）</div>
@@ -146,7 +154,7 @@ export default function StaffingHeatmap({ ctx }: { ctx: AdminContext }) {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <GuideSection id="heatmap-grid" number={1} title="時間帯ごとの人数（足りているか）">
         <div className="flex flex-wrap items-center gap-2">
           <Toggle
             label="表示する範囲"
@@ -175,7 +183,7 @@ export default function StaffingHeatmap({ ctx }: { ctx: AdminContext }) {
             ? "施設全体では、遊軍も含めた介護職員の人数と、全ユニットの必要人数の合計を比べます。夜勤者は2ユニットを受け持つので、朝晩は施設全体で見るのが実態に近くなります。"
             : "ユニットの表では、そのユニットの介護職員だけを数えます。夜勤者は自分のユニットだけに数えるので、朝晩は実際より少なく見えることがあります。"}
         </p>
-      </section>
+      </GuideSection>
 
       <CareModelEditor model={model} units={units} onChange={setModel} onReset={() => {
         storeCareModel(null);
@@ -371,8 +379,10 @@ function CareModelEditor({
   }
 
   return (
+    <GuideSection id="care-model" number={2} title="必要人数の出し方">
+    <p className="text-sm text-muted">介助ごとにかかる時間や入浴日から、時間帯ごとの必要人数を出しています。施設に合わせて数字を直せます。</p>
     <details className="rounded-xl border border-line bg-surface p-4">
-      <summary className="cursor-pointer font-bold">必要人数の出し方を見る・直す</summary>
+      <summary className="inline-flex cursor-pointer rounded-lg border-2 border-accent px-4 py-2 font-bold text-accent">▶ 開いて見る・直す</summary>
       <div className="mt-3 space-y-4 text-sm">
         <p className="text-muted">
           介助ごとに「入所者1人あたり何分かかるか」を決め、時間帯ごとに合計します。それを「30分 × 介助に使える割合」で割ったものが必要人数です。日中（7〜20時）は見守りのため最低1人とします。
@@ -472,6 +482,7 @@ function CareModelEditor({
         </button>
       </div>
     </details>
+    </GuideSection>
   );
 }
 
