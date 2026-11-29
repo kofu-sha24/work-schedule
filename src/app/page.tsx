@@ -94,20 +94,35 @@ export default function Home() {
         </ol>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">{demo ? "触ってみる" : "画面を開く"}</h2>
+      <section aria-labelledby="try-title" className="space-y-4 rounded-2xl border-2 border-accent bg-accent/5 p-4 sm:p-6">
+        <div className="space-y-1">
+          <p className="text-xs font-bold tracking-[0.2em] text-accent">{demo ? "TRY IT" : "OPEN"}</p>
+          <h2 id="try-title" className="text-xl font-bold sm:text-2xl">
+            {demo ? "触ってみる" : "画面を開く"}
+            {demo && <span className="ml-2 align-middle text-sm font-bold text-accent">ログイン不要・すぐ試せます</span>}
+          </h2>
+          <p className="text-sm text-muted">管理者と職員、2つの立場で使えます。</p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Link href="/admin" className="rounded-xl border-2 border-accent bg-surface p-5 transition-colors hover:bg-background">
-            <p className="text-lg font-bold text-accent">管理者として使う →</p>
-            <p className="mt-1 text-sm text-muted">
+          <Link href="/admin" className="group rounded-xl border-t-4 border-accent bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+            <p className="flex items-center gap-2 text-lg font-bold text-accent">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-sm text-white">1</span>
+              管理者として使う
+            </p>
+            <p className="mt-2 text-sm leading-relaxed">
               {demo
                 ? "「サンプルの提出データを入れる」を押してから、勤務表のタブで「自動で作る」を試せます。"
                 : "提出状況・勤務表・手薄な時間帯・公平性を見ます（ログインが必要です）。"}
             </p>
+            <span className="mt-4 inline-block rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white group-hover:opacity-90">管理画面を開く →</span>
           </Link>
-          <Link href="/request" className="rounded-xl border border-line bg-surface p-5 transition-colors hover:border-accent">
-            <p className="text-lg font-bold">職員として希望を出す →</p>
-            <p className="mt-1 text-sm text-muted">次の勤務表に向けた希望休・勤務不可・夜勤不可を、カレンダーで入力します。</p>
+          <Link href="/request" className="group rounded-xl border-t-4 border-accent bg-surface p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+            <p className="flex items-center gap-2 text-lg font-bold text-accent">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-sm text-white">2</span>
+              職員として希望を出す
+            </p>
+            <p className="mt-2 text-sm leading-relaxed">次の勤務表に向けた希望休・勤務不可・夜勤不可を、カレンダーで入力します。</p>
+            <span className="mt-4 inline-block rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white group-hover:opacity-90">希望を出す画面を開く →</span>
           </Link>
         </div>
         {demo && <p className="text-xs text-muted">デモのため、入力したデータはこのブラウザの中だけに保存されます。ほかの人には見えません。</p>}
