@@ -61,6 +61,20 @@ export interface Staff {
   retired?: boolean;
 }
 
+/**
+ * 一緒に入れたくない職員の組み合わせ（相性）。
+ * 2人の勤務時間が重ならないようにする。must は必ず守る（赤）、prefer はなるべく守る（黄）。
+ * 人間関係の情報なので、管理者だけが見る。
+ */
+export interface StaffPair {
+  id: string;
+  a: string;
+  b: string;
+  strength: "must" | "prefer";
+  /** 理由のメモ（任意。管理者だけが見る） */
+  note: string;
+}
+
 export interface Facility {
   name: string;
   /** 画面のタイトルに使う短い名前 */

@@ -441,3 +441,40 @@ drop trigger if exists reject_retired_request on public.shift_requests;
 create trigger reject_retired_request
   before insert or update on public.shift_requests
   for each row execute function public.reject_retired_request();
+
+-- ここから「相性」（staff-pairs.sql と同じ内容）
+
+create table if not exists public.staff_pairs (
+  id text primary key,
+  staff_a text not null references public.staff(id) on delete cascade,
+  staff_b text not null references public.staff(id) on delete cascade,
+  strength text not null default 'prefer' check (strength in ('must', 'prefer')),
+  note text not null default '' check (char_length(note) <= 100),
+  created_at timestamptz not null default now(),
+  check (staff_a <> staff_b)
+);
+
+-- 同じ2人の組み合わせを二重に登録しない（A-B と B-A も同じとみなす）
+create unique index if not exists staff_pairs_unique_pair
+  on public.staff_pairs (least(staff_a, staff_b), greatest(staff_a, staff_b));
+
+alter table public.staff_pairs enable row level security;
+
+revoke all on public.staff_pairs from anon;
+grant select, insert, update, delete on public.staff_pairs to authenticated;
+
+drop policy if exists "admins read pairs" on public.staff_pairs;
+create policy "admins read pairs" on public.staff_pairs
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists "admins insert pairs" on public.staff_pairs;
+create policy "admins insert pairs" on public.staff_pairs
+  for insert to authenticated with check (public.is_admin());
+
+drop policy if exists "admins update pairs" on public.staff_pairs;
+create policy "admins update pairs" on public.staff_pairs
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "admins delete pairs" on public.staff_pairs;
+create policy "admins delete pairs" on public.staff_pairs
+  for delete to authenticated using (public.is_admin());

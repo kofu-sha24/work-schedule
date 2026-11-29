@@ -4,7 +4,7 @@ import { requiredStaff, type CareModel } from "./care-demand";
 import type { Carry } from "./fairness";
 import { daySlots, type RuleSettings } from "./rules";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
-import type { ShiftRequest, Staff, Unit } from "./types";
+import type { ShiftRequest, Staff, StaffPair, Unit } from "./types";
 
 /**
  * 自動作成の API（api/solve.py）とのやりとり。
@@ -22,10 +22,12 @@ export interface SolveInput {
   careModel?: CareModel;
   /** 前の月までの持ち越し（夜勤・土日の出勤が平均より何回多かったか）。渡すと、何か月かを通してそろうように組む */
   carry?: Record<string, Carry>;
+  /** 一緒に入れたくない組み合わせ。勤務時間が重ならないように組む */
+  pairs?: StaffPair[];
 }
 
 export interface Conflict {
-  kind: "unitCoverage" | "nightCount" | "unavailable" | "fixed" | "workDaysMax";
+  kind: "unitCoverage" | "nightCount" | "unavailable" | "fixed" | "workDaysMax" | "pair";
   /** 月全体の条件（勤務日数の上限）は null */
   day: number | null;
   staffId: string | null;
@@ -40,7 +42,7 @@ export type SolveResult =
   | { status: "error"; message: string };
 
 export function buildSolveRequest(input: SolveInput) {
-  const { period, staff, units, requests, fixed, settings, careModel, carry } = input;
+  const { period, staff, units, requests, fixed, settings, careModel, carry, pairs } = input;
   const slots = daySlots(settings);
   // ユニットごとの必要人数（0.1人単位）。日中の時間帯だけ送る
   const demand = careModel
@@ -88,6 +90,9 @@ export function buildSolveRequest(input: SolveInput) {
       targetDaysTolerance: settings.targetDaysTolerance,
     },
     demand,
+    pairs: (pairs ?? [])
+      .filter((p) => staff.some((s) => s.id === p.a) && staff.some((s) => s.id === p.b))
+      .map((p) => ({ a: p.a, b: p.b, strength: p.strength })),
     carry: carry ? Object.fromEntries(Object.entries(carry).filter(([id]) => staff.some((s) => s.id === id))) : undefined,
   };
 }

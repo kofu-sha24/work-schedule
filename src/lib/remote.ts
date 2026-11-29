@@ -3,7 +3,7 @@
 import { makePeriod } from "./period";
 import { sanitizeRow, type PublishedShifts } from "./schedule-store";
 import { getSupabase } from "./supabase";
-import type { DayRequest, Employment, Qualification, Role, ShiftRequest, Staff, Unit } from "./types";
+import type { DayRequest, Employment, Qualification, Role, ShiftRequest, Staff, StaffPair, Unit } from "./types";
 
 /** 専用URLから分かる、職員本人の情報 */
 export interface TokenStaff {
@@ -86,19 +86,25 @@ export async function submitByToken(
 export async function fetchAdminData(period: string): Promise<{
   staff: AdminStaff[];
   units: Unit[];
+  pairs: StaffPair[];
   requests: Record<string, ShiftRequest>;
 }> {
   const supabase = getSupabase();
-  const [staffResult, unitResult, requestResult] = await Promise.all([
+  const [staffResult, unitResult, requestResult, pairResult] = await Promise.all([
     supabase.from("staff").select("*").order("sort_order"),
     supabase.from("units").select("*").order("sort_order").order("id"),
     supabase.from("shift_requests").select("*").eq("period", period),
+    supabase.from("staff_pairs").select("*").order("created_at"),
   ]);
   if (staffResult.error) throw staffResult.error;
   if (unitResult.error) throw unitResult.error;
   if (requestResult.error) throw requestResult.error;
 
   const units: Unit[] = (unitResult.data ?? []).map((r) => ({ id: r.id, name: r.name, residents: r.residents }));
+  // 相性の表は後から足したので、SQL をまだ実行していないときは空として扱う（ほかの画面は使えるように）
+  const pairs: StaffPair[] = pairResult.error
+    ? []
+    : (pairResult.data ?? []).map((r) => ({ id: r.id, a: r.staff_a, b: r.staff_b, strength: r.strength === "must" ? "must" : "prefer", note: r.note ?? "" }));
 
   const staff: AdminStaff[] = (staffResult.data ?? []).map((r) => ({
     id: r.id,
@@ -125,7 +131,7 @@ export async function fetchAdminData(period: string): Promise<{
       enteredBy: r.entered_by === "admin" ? "admin" : "staff",
     };
   });
-  return { staff, units, requests };
+  return { staff, units, pairs, requests };
 }
 
 /** 管理者が職員の代わりに希望を入れる。入れた日時を返す */

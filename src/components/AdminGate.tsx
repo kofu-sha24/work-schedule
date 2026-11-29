@@ -4,13 +4,13 @@ import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { useDemoFacility } from "@/lib/facility-store";
+import { useDemoFacility, useDemoPairs } from "@/lib/facility-store";
 import type { Period } from "@/lib/period";
 import { errorMessage, fetchAdminData, isCurrentUserAdmin, type AdminStaff } from "@/lib/remote";
 import { useRequests } from "@/lib/storage";
 import { getSupabase, isSupabaseEnabled } from "@/lib/supabase";
 import { useTargetPeriod } from "@/lib/use-period";
-import type { ShiftRequest, Staff, Unit } from "@/lib/types";
+import type { ShiftRequest, Staff, StaffPair, Unit } from "@/lib/types";
 
 export type AdminMode =
   | { kind: "demo"; shareUrl: string }
@@ -23,6 +23,8 @@ export interface AdminContext {
   staff: Staff[];
   /** 退職した人も含めた全員（「職員」タブで使う） */
   allStaff: Staff[];
+  /** 一緒に入れたくない組み合わせ */
+  pairs: StaffPair[];
   units: Unit[];
   requests: Record<string, ShiftRequest>;
   mode: AdminMode;
@@ -88,6 +90,7 @@ function DemoAdmin({ render }: { render: Render }) {
   const requests = useRequests(period?.key ?? "");
   const origin = useOrigin();
   const facility = useDemoFacility();
+  const pairs = useDemoPairs();
 
   if (!period) return <p className="text-muted">読み込み中…</p>;
   return (
@@ -96,6 +99,7 @@ function DemoAdmin({ render }: { render: Render }) {
         period,
         staff: facility.staff.filter((s) => !s.retired),
         allStaff: facility.staff,
+        pairs,
         units: facility.units,
         requests,
         mode: { kind: "demo", shareUrl: `${origin}/request` },
@@ -111,7 +115,7 @@ function RemoteAdmin({ render }: { render: Render }) {
   const origin = useOrigin();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [admin, setAdmin] = useState<boolean | undefined>(undefined);
-  const [data, setData] = useState<{ staff: AdminStaff[]; units: Unit[]; requests: Record<string, ShiftRequest> } | null>(null);
+  const [data, setData] = useState<{ staff: AdminStaff[]; units: Unit[]; pairs: StaffPair[]; requests: Record<string, ShiftRequest> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -191,6 +195,7 @@ function RemoteAdmin({ render }: { render: Render }) {
           period,
           staff: data.staff.filter((s) => !s.retired),
           allStaff: data.staff,
+          pairs: data.pairs,
           units: data.units,
           requests: data.requests,
           mode: { kind: "remote", origin, tokens },
