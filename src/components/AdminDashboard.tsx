@@ -3,13 +3,13 @@
 import { useMemo, useRef, useState } from "react";
 import { RequestEditor } from "@/components/RequestForm";
 import { submitByAdmin } from "@/lib/remote";
-import { demoFacility, groupName, groupOrder } from "@/lib/demo-data";
+import { demoFacility, groupName, groupOrderOf } from "@/lib/demo-data";
 import { formatDate, formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
 import { buildSampleRequests } from "@/lib/sample-requests";
 import { buildPastSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule";
 import { previousPeriods, storePastSchedulesForDemo } from "@/lib/schedule-store";
 import { replaceAllRequests, saveRequest } from "@/lib/storage";
-import type { ShiftRequest, Staff } from "@/lib/types";
+import type { ShiftRequest, Staff, Unit } from "@/lib/types";
 import AdminGate, { type AdminContext, type AdminMode } from "./AdminGate";
 
 export default function AdminDashboard() {
@@ -30,9 +30,9 @@ function DashboardPage({ ctx }: { ctx: AdminContext }) {
   }
   return (
     <div className="space-y-6">
-      <Dashboard period={ctx.period} staff={ctx.staff} requests={ctx.requests} mode={ctx.mode} onProxy={openProxy} />
+      <Dashboard period={ctx.period} staff={ctx.staff} units={ctx.units} requests={ctx.requests} mode={ctx.mode} onProxy={openProxy} />
       <ProxyRequest ctx={ctx} staffId={proxyId} onSelect={setProxyId} sectionRef={proxyRef} />
-      {ctx.mode.kind === "demo" && <DemoControls period={ctx.period} />}
+      {ctx.mode.kind === "demo" && <DemoControls period={ctx.period} staff={ctx.staff} />}
     </div>
   );
 }
@@ -52,7 +52,7 @@ function ProxyRequest({
   onSelect: (id: string) => void;
   sectionRef: React.RefObject<HTMLElement | null>;
 }) {
-  const { period, staff, requests, mode, reload } = ctx;
+  const { period, staff, units, requests, mode, reload } = ctx;
   const target = staff.find((s) => s.id === staffId);
   return (
     <section ref={sectionRef} className="scroll-mt-4 space-y-3 rounded-xl border border-line bg-surface p-4">
@@ -65,8 +65,8 @@ function ProxyRequest({
           className="rounded-lg border border-line bg-background px-2 py-1.5"
         >
           <option value="">選んでください</option>
-          {groupOrder.map((g) => (
-            <optgroup key={g} label={groupName(g)}>
+          {groupOrderOf(units).map((g) => (
+            <optgroup key={g} label={groupName(g, units)}>
               {staff
                 .filter((s) => s.unitId === g)
                 .map((s) => (
@@ -82,7 +82,7 @@ function ProxyRequest({
       {target && (
         <RequestEditor
           key={target.id}
-          staff={target}
+          staff={{ ...target, groupLabel: groupName(target.unitId, units) }}
           period={period}
           saved={requests[target.id]}
           asAdmin
@@ -108,12 +108,14 @@ const CROWDED_THRESHOLD = 4;
 function Dashboard({
   period,
   staff,
+  units,
   requests,
   mode,
   onProxy,
 }: {
   period: Period;
   staff: Staff[];
+  units: Unit[];
   requests: Record<string, ShiftRequest>;
   mode: AdminMode;
   onProxy: (staffId: string) => void;
@@ -216,7 +218,7 @@ function Dashboard({
           <ul className="flex flex-wrap gap-2">
             {missing.map((s) => (
               <li key={s.id} className="rounded-full bg-ng px-3 py-1 text-sm text-ng-ink">
-                {s.name}（{groupName(s.unitId)}）
+                {s.name}（{groupName(s.unitId, units)}）
               </li>
             ))}
           </ul>
@@ -272,7 +274,7 @@ function Dashboard({
               </tr>
             </thead>
             <tbody>
-              {groupOrder.flatMap((groupId) =>
+              {groupOrderOf(units).flatMap((groupId) =>
                 staff
                   .filter((s) => s.unitId === groupId)
                   .map((s) => {
@@ -281,7 +283,7 @@ function Dashboard({
                     const done = !!r?.submittedAt;
                     return (
                       <tr key={s.id} className="border-t border-line">
-                        <td className="px-3 py-2 text-muted whitespace-nowrap">{groupName(s.unitId)}</td>
+                        <td className="px-3 py-2 text-muted whitespace-nowrap">{groupName(s.unitId, units)}</td>
                         <td className="px-3 py-2 font-bold whitespace-nowrap">
                           {s.name}
                           <span className="ml-1 text-xs font-normal text-muted">
@@ -378,7 +380,7 @@ export function CopyButton({ text, label, small }: { text: string; label: string
   );
 }
 
-function DemoControls({ period }: { period: Period }) {
+function DemoControls({ period, staff }: { period: Period; staff: Staff[] }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [pastNote, setPastNote] = useState<string | null>(null);
   return (
@@ -389,7 +391,7 @@ function DemoControls({ period }: { period: Period }) {
         <button
           type="button"
           onClick={() => {
-            replaceAllRequests(period.key, buildSampleRequests(period));
+            replaceAllRequests(period.key, buildSampleRequests(period, staff));
             setConfirmClear(false);
           }}
           className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white"
@@ -400,7 +402,7 @@ function DemoControls({ period }: { period: Period }) {
           type="button"
           onClick={() => {
             const periods = previousPeriods(period, 5);
-            storePastSchedulesForDemo(periods.map((p) => ({ period: p, cells: buildPastSampleSchedule(demoFacility.staff, p, demoRotationOffsets) })));
+            storePastSchedulesForDemo(periods.map((p) => ({ period: p, cells: buildPastSampleSchedule(staff, p, demoRotationOffsets) })));
             const first = periods[periods.length - 1];
             setPastNote(`${first.year}年${first.month}月〜${periods[0].month}月の勤務表を入れました。公平性の画面で「直近3か月」「直近6か月」を選ぶと、合計で比べられます。`);
           }}

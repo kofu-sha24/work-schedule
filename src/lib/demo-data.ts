@@ -1,4 +1,4 @@
-import type { Facility, Staff } from "./types";
+import type { Facility, Staff, Unit } from "./types";
 
 /**
  * デモ用の架空施設。
@@ -62,16 +62,30 @@ export const demoFacility: Facility = {
 /** サイトのタイトル（「施設名 シフト」）。施設を変えればタイトルも変わる */
 export const siteTitle = `${demoFacility.shortName} シフト`;
 
-/** 所属の表示名。ユニット以外の所属（看護・遊軍）も含む */
-export function groupName(unitId: string): string {
-  if (unitId === "nurse") return "看護";
-  if (unitId === "float") return "遊軍";
-  if (unitId === "other") return "その他の職種";
-  const unit = demoFacility.units.find((u) => u.id === unitId);
-  return unit ? `${unit.name}ユニット` : unitId;
+/** ユニット以外の所属。決まった区分として、追加・削除はしない */
+export const FIXED_GROUPS = [
+  { id: "nurse", name: "看護" },
+  { id: "float", name: "遊軍" },
+  { id: "other", name: "その他の職種" },
+] as const;
+
+/**
+ * 所属の表示名。ユニット以外の所属（看護・遊軍・その他）も含む。
+ * ユニットは画面から増やしたり名前を変えたりできるので、今のユニットの一覧を渡す（省略するとデモ施設の定義）。
+ */
+export function groupName(unitId: string, units: Unit[] = demoFacility.units): string {
+  const fixed = FIXED_GROUPS.find((g) => g.id === unitId);
+  if (fixed) return fixed.name;
+  const unit = units.find((u) => u.id === unitId);
+  return unit ? `${unit.name}ユニット` : "所属なし";
 }
 
-export const groupOrder = [...demoFacility.units.map((u) => u.id), "nurse", "float", "other"];
+/** 所属を並べる順（ユニット → 看護 → 遊軍 → その他） */
+export function groupOrderOf(units: Unit[]): string[] {
+  return [...units.map((u) => u.id), ...FIXED_GROUPS.map((g) => g.id)];
+}
+
+export const groupOrder = groupOrderOf(demoFacility.units);
 
 export function findStaff(id: string): Staff | undefined {
   return demoFacility.staff.find((s) => s.id === id);

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { requestLabels } from "@/components/request-labels";
 import ScrollFrame from "@/components/ScrollFrame";
-import { groupName, groupOrder } from "@/lib/demo-data";
+import { groupName, groupOrderOf } from "@/lib/demo-data";
 import { formatDateTime, weekdayLabel, weekdayOf } from "@/lib/period";
 import { checkSchedule, countShift, coverageBySlot, defaultSettings, fullTimeEquivalent, workDays, type Issue } from "@/lib/rules";
 import { buildSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule";
@@ -141,10 +141,10 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
 
   const groups = useMemo(
     () =>
-      groupOrder
-        .map((g) => ({ id: g, name: groupName(g), members: staff.filter((s) => s.unitId === g) }))
+      groupOrderOf(units)
+        .map((g) => ({ id: g, name: groupName(g, units), members: staff.filter((s) => s.unitId === g) }))
         .filter((g) => g.members.length > 0),
-    [staff],
+    [staff, units],
   );
 
   const fte = fullTimeEquivalent(cells, staff, period, settings);
@@ -485,7 +485,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
                           <th scope="row" className="sticky left-0 z-10 border-b border-line bg-surface px-2 py-1 text-left font-normal">
                             <div className="whitespace-nowrap font-bold">
                               {s.name}
-                              {s.isUnitLeader && <span className="ml-1 rounded bg-off px-1 text-off-ink">リーダー</span>}
+                              {(s.position || s.isUnitLeader) && <span className="ml-1 rounded bg-off px-1 text-off-ink">{s.position || "リーダー"}</span>}
                             </div>
                             <div className="whitespace-nowrap text-muted">
                               {s.role === "介護職員" ? s.qualification : s.role}・{s.employment}

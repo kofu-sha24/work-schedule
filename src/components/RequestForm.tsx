@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { groupName } from "@/lib/demo-data";
+import { useDemoFacility } from "@/lib/facility-store";
 import { formatDate, formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
 import { errorMessage, fetchRequestByToken, fetchStaffByToken, submitByToken, type TokenStaff } from "@/lib/remote";
 import { saveRequest, useRequests } from "@/lib/storage";
@@ -15,6 +16,8 @@ type Tool = DayRequest | "clear";
 
 interface EditorStaff {
   name: string;
+  /** 所属の表示名（例: ひまわりユニット） */
+  groupLabel: string;
   unitId: string;
   employment: Employment;
   canNightShift: boolean;
@@ -24,13 +27,14 @@ interface EditorStaff {
 export default function RequestForm({ staff }: { staff: Staff }) {
   const period = useTargetPeriod();
   const requests = useRequests(period?.key ?? "");
+  const facility = useDemoFacility();
   if (!period) return <p className="text-muted">読み込み中…</p>;
   return (
     <div className="space-y-8">
       <MyShifts source={{ kind: "demo", staffId: staff.id }} />
       <RequestEditor
         key={period.key}
-        staff={staff}
+        staff={{ ...staff, groupLabel: groupName(staff.unitId, facility.units) }}
         period={period}
         saved={requests[staff.id]}
         backLink={{ href: "/request", label: "← 名前の選択に戻る" }}
@@ -89,7 +93,7 @@ export function TokenRequestForm({ token }: { token: string }) {
       <MyShifts source={{ kind: "token", token }} />
       <RequestEditor
         key={period.key}
-        staff={state.staff}
+        staff={{ ...state.staff, groupLabel: state.staff.unitName ? `${state.staff.unitName}ユニット` : groupName(state.staff.unitId, []) }}
         period={period}
         saved={state.saved}
         onSubmit={(days, comment) => submitByToken(token, period.key, days, comment)}
@@ -181,7 +185,7 @@ export function RequestEditor({
           </h1>
         )}
         <p className="text-sm text-muted">
-          {staff.name}（{groupName(staff.unitId)}・{staff.employment}）
+          {staff.name}（{staff.groupLabel}・{staff.employment}）
         </p>
         {asAdmin ? (
           <p className="rounded-lg bg-off px-3 py-2 text-sm text-off-ink">
