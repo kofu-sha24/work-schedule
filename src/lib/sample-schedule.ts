@@ -1,3 +1,4 @@
+import { monthlyTarget } from "./calendar";
 import type { Period } from "./period";
 import { weekdayOf } from "./period";
 import type { ScheduleCells, ShiftCode } from "./shifts";
@@ -55,7 +56,7 @@ export function buildPastSampleSchedule(staff: Staff[], period: Period, offsets:
   staff.forEach((s) => {
     const row = cells[s.id];
     const worked = Object.values(row).filter((c) => c !== "off").length;
-    const excess = worked - s.targetDays;
+    const excess = worked - monthlyTarget(s, period, null);
     if (excess <= 0) return;
     const removable = Object.keys(row)
       .map(Number)

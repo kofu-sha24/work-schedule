@@ -1,10 +1,11 @@
+import type { PlannedStaff } from "./calendar";
 import type { Period } from "./period";
 import { weekdayOf } from "./period";
 import { requiredStaff, type CareModel } from "./care-demand";
 import type { Carry } from "./fairness";
 import { daySlots, type RuleSettings } from "./rules";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
-import type { ShiftRequest, Staff, StaffPair, Unit } from "./types";
+import type { ShiftRequest, StaffPair, Unit } from "./types";
 
 /**
  * 自動作成の API（api/solve.py）とのやりとり。
@@ -13,7 +14,7 @@ import type { ShiftRequest, Staff, StaffPair, Unit } from "./types";
 
 export interface SolveInput {
   period: Period;
-  staff: Staff[];
+  staff: PlannedStaff[];
   units: Unit[];
   requests: Record<string, ShiftRequest>;
   fixed: ScheduleCells;

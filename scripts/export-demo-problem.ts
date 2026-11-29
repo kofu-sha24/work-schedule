@@ -2,6 +2,7 @@
  * Python のテストで使う「デモ施設・2027年1月・サンプルの希望・初期値の必要人数」の入力を作る。
  *   npx tsx scripts/export-demo-problem.ts > tests/fixtures/demo-2027-01.json
  */
+import { withMonthlyTargets } from "../src/lib/calendar";
 import { demoFacility } from "../src/lib/demo-data";
 import { makePeriod } from "../src/lib/period";
 import { defaultSettings } from "../src/lib/rules";
@@ -17,7 +18,8 @@ Object.values(requests).forEach((r) => {
 });
 const body = buildSolveRequest({
   period,
-  staff: demoFacility.staff,
+  // 勤務日数の目安は、その月の土日祝の数を公休にしたときの値
+  staff: withMonthlyTargets(demoFacility.staff, period, null),
   units: demoFacility.units,
   requests,
   fixed: {},

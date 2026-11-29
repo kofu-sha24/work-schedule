@@ -64,9 +64,9 @@ describe("requiredStaff", () => {
 
 describe("staffedCount / levelOf", () => {
   const staff: Staff[] = [
-    { id: "a", name: "A", unitId: "u1", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
-    { id: "n", name: "N", unitId: "nurse", role: "看護職員", employment: "常勤", qualification: "看護師", isUnitLeader: false, canNightShift: false, targetDays: 21 },
-    { id: "f", name: "F", unitId: "float", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 },
+    { id: "a", name: "A", unitId: "u1", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, weeklyDays: 5 },
+    { id: "n", name: "N", unitId: "nurse", role: "看護職員", employment: "常勤", qualification: "看護師", isUnitLeader: false, canNightShift: false, weeklyDays: 5 },
+    { id: "f", name: "F", unitId: "float", role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, weeklyDays: 5 },
   ];
 
   it("看護職員は介助の人数に数えず、施設全体では遊軍も数える", () => {

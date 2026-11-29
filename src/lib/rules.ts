@@ -1,5 +1,6 @@
 import type { Period } from "./period";
 import { shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
+import type { PlannedStaff } from "./calendar";
 import type { ShiftRequest, Staff, StaffPair, Unit } from "./types";
 
 /**
@@ -178,7 +179,8 @@ export function fullTimeEquivalent(cells: ScheduleCells, staff: Staff[], period:
 
 export function checkSchedule(input: {
   cells: ScheduleCells;
-  staff: Staff[];
+  /** その月の勤務日数の目安を計算済みの職員（withMonthlyTargets） */
+  staff: PlannedStaff[];
   units: Unit[];
   requests: Record<string, ShiftRequest>;
   period: Period;

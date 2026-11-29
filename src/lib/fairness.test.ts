@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeCarry, computeFairness, computeFairnessOverMonths, gapOf } from "./fairness";
+import { withMonthlyTargets } from "./calendar";
 import { makePeriod } from "./period";
 import type { ScheduleCells } from "./shifts";
 import type { Staff } from "./types";
@@ -14,12 +15,12 @@ const base: Omit<Staff, "id" | "name"> = {
   qualification: "介護福祉士",
   isUnitLeader: false,
   canNightShift: true,
-  targetDays: 21,
+  weeklyDays: 5,
 };
 const staff: Staff[] = [
   { ...base, id: "a", name: "A" },
   { ...base, id: "b", name: "B" },
-  { ...base, id: "c", name: "C", employment: "非常勤", canNightShift: false, targetDays: 10 },
+  { ...base, id: "c", name: "C", employment: "非常勤", canNightShift: false, weeklyDays: 2 },
 ];
 
 describe("computeFairness", () => {
@@ -32,7 +33,7 @@ describe("computeFairness", () => {
     a: { staffId: "a", period: period.key, days: { 3: "off" as const, 4: "off" as const }, comment: "", submittedAt: "2026-12-01T00:00:00Z" },
     b: { staffId: "b", period: period.key, days: { 2: "off" as const }, comment: "", submittedAt: null },
   };
-  const result = computeFairness(cells, staff, requests, period);
+  const result = computeFairness(cells, withMonthlyTargets(staff, period, null), requests, period);
   const a = result.rows.find((r) => r.staffId === "a")!;
   const b = result.rows.find((r) => r.staffId === "b")!;
 
@@ -91,7 +92,16 @@ describe("何か月かまとめた集計と持ち越し", () => {
     expect(a.weekends).toBe(2 + 1 + 1);
     expect(b.weekends).toBe(0 + 0 + 2);
     expect(a.nights).toBe(2);
-    expect(a.targetDays).toBe(63);
+    // 目安は月ごと: 11月 30−11、12月 31−8、1月 31−12（公休は土日祝の数）
+    expect(a.targetDays).toBe(19 + 23 + 19);
+    // 非常勤（週2日）は月の日数から: 9 + 9 + 9
+    expect(sum.rows.find((r) => r.staffId === "c")!.targetDays).toBe(9 + 9 + 9);
+  });
+
+  it("月ごとに決めた公休数を目安に使う", () => {
+    const jan = { period, cells: {} as ScheduleCells, daysOff: 10 };
+    const sum = computeFairnessOverMonths([{ ...past[1], daysOff: 9 }, jan], staff, {});
+    expect(sum.rows.find((r) => r.staffId === "a")!.targetDays).toBe(31 - 9 + (31 - 10));
   });
 
   it("前の月までに平均より多かった分を、プラスで持ち越す", () => {

@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { makePeriod } from "./period";
 import { checkSchedule, coverageBySlot, defaultSettings, fullTimeEquivalent, overlapOnDay, workDays, type IssueKind } from "./rules";
 import type { ScheduleCells, ShiftCode } from "./shifts";
-import type { ShiftRequest, Staff, Unit } from "./types";
+import type { PlannedStaff } from "./calendar";
+import type { ShiftRequest, Unit } from "./types";
 
 // 2ユニット・各2人＋夜勤に入れない非常勤1人の小さな施設で確かめる
 const units: Unit[] = [
   { id: "u1", name: "A", residents: 10 },
   { id: "u2", name: "B", residents: 10 },
 ];
-const base = { role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, targetDays: 21 } as const;
-const staff: Staff[] = [
+const base = { role: "介護職員", employment: "常勤", qualification: "介護福祉士", isUnitLeader: false, canNightShift: true, weeklyDays: 5, targetDays: 21 } as const;
+const staff: PlannedStaff[] = [
   { ...base, id: "a1", name: "A1", unitId: "u1" },
   { ...base, id: "a2", name: "A2", unitId: "u1" },
   { ...base, id: "b1", name: "B1", unitId: "u2" },
@@ -62,7 +63,7 @@ describe("coverageBySlot（30分刻みの人数）", () => {
   });
 
   it("介護・看護以外の職種は数えない", () => {
-    const dietitian: Staff = { ...base, id: "x", name: "X", unitId: "u1", role: "管理栄養士" };
+    const dietitian: PlannedStaff = { ...base, id: "x", name: "X", unitId: "u1", role: "管理栄養士" };
     const cells = day({}, 3, { x: "day" });
     expect(coverageBySlot(cells, [dietitian], 3, settings, "u1").every((c) => c === 0)).toBe(true);
   });
