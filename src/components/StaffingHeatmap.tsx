@@ -19,6 +19,7 @@ import { formatMinutes } from "@/lib/rules";
 import { errorMessage } from "@/lib/remote";
 import { loadDraft, loadSchedule } from "@/lib/schedule-store";
 import type { ScheduleCells } from "@/lib/shifts";
+import ScrollFrame from "@/components/ScrollFrame";
 
 const levelClass: Record<Level, string> = {
   short: "bg-ng text-ng-ink font-bold",
@@ -188,15 +189,15 @@ type Grid = { staffed: number; required: number; unknown: boolean }[][];
 
 function MonthGrid({ grid, slots, days, weekdayOfDay }: { grid: Grid; slots: number[]; days: number[]; weekdayOfDay: (d: number) => number }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-      <table className="border-collapse text-xs">
+    <ScrollFrame label="日付ごとの手薄な時間帯">
+      <table className="border-separate border-spacing-0 text-xs">
         <thead>
           <tr>
-            <th className="sticky left-0 z-10 border-b border-line bg-surface px-2 py-1 text-left">時間</th>
+            <th className="sticky top-0 left-0 z-30 border-b border-line bg-surface px-2 py-1 text-left">時間</th>
             {days.map((d) => {
               const w = weekdayOfDay(d);
               return (
-                <th key={d} className={`w-8 min-w-8 border-b border-l border-line py-1 font-normal ${w === 0 ? "text-ng-ink" : w === 6 ? "text-accent" : ""}`}>
+                <th key={d} className={`sticky top-0 z-20 w-8 min-w-8 border-b border-l border-line bg-surface py-1 font-normal ${w === 0 ? "text-ng-ink" : w === 6 ? "text-accent" : ""}`}>
                   <div className="font-bold">{d}</div>
                   <div>{weekdayLabel(w)}</div>
                 </th>
@@ -237,19 +238,19 @@ function MonthGrid({ grid, slots, days, weekdayOfDay }: { grid: Grid; slots: num
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollFrame>
   );
 }
 
 function WeekGrid({ grid, slots, days, weekdayOfDay }: { grid: Grid; slots: number[]; days: number[]; weekdayOfDay: (d: number) => number }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-      <table className="w-full border-collapse text-xs">
+    <ScrollFrame label="曜日ごとの手薄な時間帯" step={160}>
+      <table className="w-full border-separate border-spacing-0 text-xs">
         <thead>
           <tr>
-            <th className="border-b border-line px-2 py-1 text-left">時間</th>
+            <th className="sticky top-0 left-0 z-30 border-b border-line bg-surface px-2 py-1 text-left">時間</th>
             {WEEK_ORDER.map((w) => (
-              <th key={w} className={`border-b border-l border-line px-2 py-1 ${w === 0 ? "text-ng-ink" : w === 6 ? "text-accent" : ""}`}>
+              <th key={w} className={`sticky top-0 z-20 border-b border-l border-line bg-surface px-2 py-1 ${w === 0 ? "text-ng-ink" : w === 6 ? "text-accent" : ""}`}>
                 {weekdayLabel(w)}
               </th>
             ))}
@@ -258,7 +259,7 @@ function WeekGrid({ grid, slots, days, weekdayOfDay }: { grid: Grid; slots: numb
         <tbody>
           {slots.map((minute, i) => (
             <tr key={minute}>
-              <th scope="row" className="border-b border-line px-2 text-left font-normal whitespace-nowrap">
+              <th scope="row" className="sticky left-0 z-10 border-b border-line bg-surface px-2 text-left font-normal whitespace-nowrap">
                 {formatMinutes(minute)}
               </th>
               {WEEK_ORDER.map((w) => {
@@ -284,7 +285,7 @@ function WeekGrid({ grid, slots, days, weekdayOfDay }: { grid: Grid; slots: numb
         </tbody>
       </table>
       <p className="px-2 py-1 text-xs text-muted">「平均の配置人数 / 必要人数」です。</p>
-    </div>
+    </ScrollFrame>
   );
 }
 

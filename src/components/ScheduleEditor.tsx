@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { requestLabels } from "@/components/request-labels";
+import ScrollFrame from "@/components/ScrollFrame";
 import { groupName, groupOrder } from "@/lib/demo-data";
 import { formatDateTime, weekdayLabel, weekdayOf } from "@/lib/period";
 import { checkSchedule, countShift, coverageBySlot, defaultSettings, fullTimeEquivalent, workDays, type Issue } from "@/lib/rules";
@@ -320,7 +321,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
         <Stat label="入力済みのマス" value={`${Math.round((filledCount / totalCells) * 100)}%`} note={`${filledCount} / ${totalCells}`} />
       </section>
 
-      <section className="sticky top-0 z-20 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-sm">
+      <section className="z-40 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-sm sm:sticky sm:top-0">
         <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="入れる勤務">
           {shiftOrder.map((code) => (
             <button
@@ -438,11 +439,11 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
 
       <section className="space-y-2">
         <Legend />
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="border-collapse text-xs">
+        <ScrollFrame label="勤務表">
+          <table className="border-separate border-spacing-0 text-xs">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 min-w-36 border-b border-line bg-surface px-2 py-1 text-left">職員</th>
+                <th className="sticky top-0 left-0 z-30 min-w-36 border-b border-line bg-surface px-2 py-1 text-left">職員</th>
                 {days.map((d) => {
                   const w = weekdayOf(period, d);
                   const bad = dayIssues.get(d);
@@ -450,8 +451,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
                     <th
                       key={d}
                       title={bad?.map((i) => i.message).join("\n")}
-                      className={`w-8 min-w-8 border-b border-l border-line px-0 py-1 font-normal ${
-                        bad ? "bg-ng text-ng-ink" : w === 0 ? "text-ng-ink" : w === 6 ? "text-accent" : ""
+                      className={`sticky top-0 z-20 w-8 min-w-8 border-b border-l border-line px-0 py-1 font-normal ${
+                        bad ? "bg-ng text-ng-ink" : w === 0 ? "bg-surface text-ng-ink" : w === 6 ? "bg-surface text-accent" : "bg-surface"
                       }`}
                     >
                       <div className="font-bold">{d}</div>
@@ -459,8 +460,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
                     </th>
                   );
                 })}
-                <th className="border-b border-l border-line px-2 py-1 whitespace-nowrap">勤務日数</th>
-                <th className="border-b border-l border-line px-2 py-1">夜勤</th>
+                <th className="sticky top-0 z-20 border-b border-l border-line bg-surface px-2 py-1 whitespace-nowrap">勤務日数</th>
+                <th className="sticky top-0 z-20 border-b border-l border-line bg-surface px-2 py-1">夜勤</th>
               </tr>
             </thead>
             <tbody>
@@ -558,7 +559,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
               </tr>
             </tbody>
           </table>
-        </div>
+        </ScrollFrame>
         <p className="text-xs text-muted">
           「日中の最少人数」は、{Math.floor(settings.dayStart / 60)}時〜{Math.floor(settings.dayEnd / 60)}時を
           {settings.slotMinutes}分ごとに区切り、ユニットにいる職員が一番少ない時間帯の人数です。前日の夜勤者も翌朝10時まで数えます。

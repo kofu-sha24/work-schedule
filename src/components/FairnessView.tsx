@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
+import ScrollFrame from "@/components/ScrollFrame";
 import { groupName, groupOrder } from "@/lib/demo-data";
 import { computeFairnessOverMonths, FAIRNESS_WINDOWS, gapOf, type FairnessRow, type MonthCells } from "@/lib/fairness";
 import { useFairnessWindow } from "@/lib/fairness-window";
@@ -124,11 +125,11 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
       </section>
 
       <section className="space-y-2">
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="bg-background text-left text-xs text-muted">
+        <ScrollFrame label="職員ごとの公平性" step={200}>
+          <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
+            <thead className="text-left text-xs text-muted [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:border-b [&_th]:border-line [&_th]:bg-background">
               <tr>
-                <th className="px-3 py-2">職員</th>
+                <th className="left-0 !z-30 px-3 py-2">職員</th>
                 <th className="px-3 py-2">夜勤</th>
                 <th className="px-3 py-2">土日の出勤</th>
                 <th className="px-3 py-2 text-right">早番</th>
@@ -143,18 +144,18 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
                 const members = staff.filter((s) => s.unitId === g);
                 if (members.length === 0) return null;
                 return [
-                  <tr key={`h-${g}`} className="border-t border-line bg-background">
-                    <th colSpan={8} className="px-3 py-1 text-left text-xs font-bold">
-                      {groupName(g)}
+                  <tr key={`h-${g}`} className="bg-background">
+                    <th colSpan={8} className="border-t border-line px-3 py-1 text-left text-xs font-bold">
+                      <span className="sticky left-3">{groupName(g)}</span>
                     </th>
                   </tr>,
                   ...members.map((s) => {
                     const r = byId.get(s.id)!;
                     return (
-                      <tr key={s.id} className="border-t border-line">
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          <span className="font-bold">{s.name}</span>
-                          <span className="ml-1 text-xs text-muted">
+                      <tr key={s.id} className="[&>td]:border-t [&>td]:border-line">
+                        <td className="sticky left-0 z-10 max-w-36 bg-surface px-3 py-2 sm:max-w-none sm:whitespace-nowrap">
+                          <span className="font-bold whitespace-nowrap">{s.name}</span>
+                          <span className="ml-1 block text-xs text-muted sm:inline">
                             {s.role === "介護職員" ? s.employment : s.role}
                             {!r.isPeer && s.role === "介護職員" && `（${s.employment === "非常勤" ? "非常勤" : "夜勤なし"}のため平均と比べない）`}
                           </span>
@@ -180,7 +181,7 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollFrame>
         <p className="text-xs text-muted">
           {months > 1 && "回数と勤務日数は期間の合計、最長の連勤は月ごとの一番長いものです。"}
           土日の出勤は、土日に早番・日勤・遅番・夜勤で入った日数です（夜勤明けは数えません）。祝日は数えていません。希望休は、提出済みで勤務表に入力済みの日だけを数えます。
