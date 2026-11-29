@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { GuideSection, PageGuide } from "@/components/PageGuide";
 import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { FIXED_GROUPS, groupName, groupOrderOf } from "@/lib/demo-data";
 import { deletePair, deleteUnit, resetDemoFacility, savePair, saveStaff, saveUnit, setRetired, validatePair, validateStaff } from "@/lib/facility-store";
@@ -8,7 +9,7 @@ import { errorMessage } from "@/lib/remote";
 import { QUALIFICATIONS, ROLES, type Staff, type StaffPair, type Unit } from "@/lib/types";
 
 /**
- * 「職員」タブ。職員とユニットを追加・変更する。
+ * 「職員情報」タブ。職員とユニットを追加・変更する。
  * 職員を消すときは「退職」にする（前の月の勤務表や公平性の集計を残すため）。
  */
 export default function StaffManager({ ctx }: { ctx: AdminContext }) {
@@ -50,12 +51,20 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h1 className="text-xl font-bold">職員とユニット</h1>
+        <h1 className="text-xl font-bold">職員情報</h1>
         <p className="text-sm text-muted">
-          職員の追加・変更と、ユニットの追加・変更ができます。辞めた人は「退職にする」で、今後の勤務表や希望の提出から外れます（前の月の記録は残ります）。
+          職員の追加・変更、一緒に入れない組み合わせの登録、ユニットの追加・削除がこの1ページでできます。辞めた人は「退職にする」で、今後の勤務表や希望の提出から外れます（前の月の記録は残ります）。
           {mode.kind === "remote" && " 追加した人の専用URLは、提出状況の画面でコピーできます。"}
         </p>
       </div>
+
+      <PageGuide
+        items={[
+          { id: "staff-list", label: "職員の追加・変更", note: "役職・夜勤・週の勤務日数、退職" },
+          { id: "staff-pairs", label: "一緒に入れない組み合わせ", note: "同じ時間に入れたくない2人" },
+          { id: "units", label: "ユニットの追加・削除", note: "名前と入居者数" },
+        ]}
+      />
 
       {message && (
         <p className={`rounded-lg px-3 py-2 text-sm ${message.tone === "ok" ? "bg-ok text-ok-ink" : "bg-ng text-ng-ink"}`} role="status">
@@ -63,13 +72,16 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
         </p>
       )}
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">職員（{active.length}人）</h2>
+      <GuideSection
+        id="staff-list"
+        number={1}
+        title={`職員（${active.length}人）`}
+        action={
           <button type="button" onClick={startNew} className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white">
             ＋ 職員を追加
           </button>
-        </div>
+        }
+      >
 
         {editing && (
           <StaffForm
@@ -161,7 +173,7 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
             </ul>
           </details>
         )}
-      </section>
+      </GuideSection>
 
       <PairSection pairs={pairs} staff={active} units={units} run={run} />
 
@@ -324,13 +336,16 @@ function UnitSection({ units, staff, run }: { units: Unit[]; staff: Staff[]; run
   const inputClass = "rounded-lg border border-line bg-background px-2 py-1.5";
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">ユニット（{units.length}）</h2>
+    <GuideSection
+      id="units"
+      number={3}
+      title={`ユニット（${units.length}）`}
+      action={
         <button type="button" onClick={() => setAdding({ id: "", name: "", residents: 10 })} className="rounded-lg border-2 border-accent px-4 py-2 text-sm font-bold text-accent">
           ＋ ユニットを追加
         </button>
-      </div>
+      }
+    >
       <p className="text-sm text-muted">
         ユニットの数は、配置基準（各ユニットに日中は常時1人、夜勤は2ユニットに1人）と、介助の量から出す必要人数の計算に使います。いまの夜勤の必要人数は{Math.ceil(units.length / 2)}人です。
         看護・遊軍・その他の職種は、決まった区分なので変えられません。
@@ -428,7 +443,7 @@ function UnitSection({ units, staff, run }: { units: Unit[]; staff: Staff[]; run
         在籍している職員がいるユニットは消せません。先に職員の所属を変えるか、退職にしてください。
         ユニットを足したら、「手薄な時間帯」の介助の量の設定も確かめてください。
       </p>
-    </section>
+    </GuideSection>
   );
 }
 
@@ -467,52 +482,11 @@ function PairSection({
   ));
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-bold">一緒に入れない組み合わせ（{visible.length}組）</h2>
+    <GuideSection id="staff-pairs" number={2} title={`一緒に入れない組み合わせ（${visible.length}組）`}>
       <p className="text-sm text-muted">
         2人の勤務時間が重ならないようにします（夜勤明けの朝も含みます）。「必ず避ける」は勤務表のチェックで赤になり、自動作成は必ず守ります。
         「なるべく避ける」は黄で、自動作成はできるだけ守ります。人間関係の情報なので、この画面（管理者）にだけ出し、職員の画面には出しません。
       </p>
-
-      {visible.length > 0 && (
-        <ul className="space-y-2">
-          {visible.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
-              <span className="font-bold">
-                {nameOf(p.a)} と {nameOf(p.b)}
-              </span>
-              <span className={`rounded px-2 py-0.5 text-xs font-bold ${p.strength === "must" ? "bg-ng text-ng-ink" : "bg-warn text-warn-ink"}`}>
-                {p.strength === "must" ? "必ず避ける" : "なるべく避ける"}
-              </span>
-              {p.note && <span className="text-muted">{p.note}</span>}
-              <span className="ml-auto flex gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    run(
-                      () => savePair({ ...p, strength: p.strength === "must" ? "prefer" : "must" }, pairs),
-                      `${nameOf(p.a)}さんと${nameOf(p.b)}さんを「${p.strength === "must" ? "なるべく避ける" : "必ず避ける"}」にしました。`,
-                    )
-                  }
-                  className="rounded-lg border border-line px-3 py-1"
-                >
-                  {p.strength === "must" ? "「なるべく」にする" : "「必ず」にする"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!window.confirm(`${nameOf(p.a)}さんと${nameOf(p.b)}さんの組み合わせを消します。よろしいですか？`)) return;
-                    run(() => deletePair(p.id), "組み合わせを消しました。");
-                  }}
-                  className="rounded-lg border border-line px-3 py-1 text-ng-ink"
-                >
-                  消す
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
 
       <form
         onSubmit={async (e) => {
@@ -556,7 +530,47 @@ function PairSection({
           登録する
         </button>
       </form>
-    </section>
+
+      {visible.length > 0 && (
+        <ul className="space-y-2">
+          {visible.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
+              <span className="font-bold">
+                {nameOf(p.a)} と {nameOf(p.b)}
+              </span>
+              <span className={`rounded px-2 py-0.5 text-xs font-bold ${p.strength === "must" ? "bg-ng text-ng-ink" : "bg-warn text-warn-ink"}`}>
+                {p.strength === "must" ? "必ず避ける" : "なるべく避ける"}
+              </span>
+              {p.note && <span className="text-muted">{p.note}</span>}
+              <span className="ml-auto flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    run(
+                      () => savePair({ ...p, strength: p.strength === "must" ? "prefer" : "must" }, pairs),
+                      `${nameOf(p.a)}さんと${nameOf(p.b)}さんを「${p.strength === "must" ? "なるべく避ける" : "必ず避ける"}」にしました。`,
+                    )
+                  }
+                  className="rounded-lg border border-line px-3 py-1"
+                >
+                  {p.strength === "must" ? "「なるべく」にする" : "「必ず」にする"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!window.confirm(`${nameOf(p.a)}さんと${nameOf(p.b)}さんの組み合わせを消します。よろしいですか？`)) return;
+                    run(() => deletePair(p.id), "組み合わせを消しました。");
+                  }}
+                  className="rounded-lg border border-line px-3 py-1 text-ng-ink"
+                >
+                  消す
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </GuideSection>
   );
 }
 

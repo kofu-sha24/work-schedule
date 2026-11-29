@@ -5,7 +5,7 @@ import RequestForm from "@/components/RequestForm";
 import { groupName, groupOrderOf } from "@/lib/demo-data";
 import { useDemoFacility } from "@/lib/facility-store";
 
-/** デモモード: 名前を選ぶ画面。「職員」タブで足した人も出す（退職した人は出さない） */
+/** デモモード: 名前を選ぶ画面。「職員情報」タブで足した人も出す（退職した人は出さない） */
 export function DemoStaffList() {
   const { units, staff } = useDemoFacility();
   const active = staff.filter((s) => !s.retired);

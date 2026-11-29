@@ -312,6 +312,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
         <p className="text-sm text-muted">
           勤務を選んでマスを押すと入ります。夜勤を入れると翌日に「明」が自動で入ります。
           手で入れたマスは固定され、「自動で作る」を押しても書き換わりません。
+          「空ける」はマスを未入力に戻して固定も外すボタンで、そのマスは「自動で作る」で埋め直されます（休みに決めたい日は「休」を入れます）。
         </p>
       </div>
 
@@ -352,11 +353,12 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
             role="radio"
             aria-checked={tool === "clear"}
             onClick={() => setTool("clear")}
+            title="押したマスを空にして、固定も外す（「自動で作る」で埋め直される）。休みにしたいときは「休」を使う"
             className={`rounded-lg border-2 bg-background px-2 py-1 text-sm font-bold text-muted ${
               tool === "clear" ? "border-accent" : "border-line"
             }`}
           >
-            消す
+            空ける<span className="hidden text-xs font-normal sm:inline">（自動に任せる）</span>
           </button>
           <button
             type="button"
