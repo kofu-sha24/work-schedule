@@ -59,7 +59,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s02",
@@ -68,7 +68,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s03",
@@ -77,7 +77,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s25",
@@ -86,7 +86,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s04",
@@ -95,7 +95,7 @@
    "role": "介護職員",
    "employment": "非常勤",
    "canNightShift": false,
-   "targetDays": 12
+   "targetDays": 13
   },
   {
    "id": "s05",
@@ -104,7 +104,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s06",
@@ -113,7 +113,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s07",
@@ -122,7 +122,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s26",
@@ -131,7 +131,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s08",
@@ -140,7 +140,7 @@
    "role": "介護職員",
    "employment": "非常勤",
    "canNightShift": false,
-   "targetDays": 10
+   "targetDays": 9
   },
   {
    "id": "s09",
@@ -149,7 +149,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s10",
@@ -158,7 +158,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s11",
@@ -167,7 +167,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s27",
@@ -176,7 +176,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s12",
@@ -185,7 +185,7 @@
    "role": "介護職員",
    "employment": "非常勤",
    "canNightShift": true,
-   "targetDays": 14
+   "targetDays": 13
   },
   {
    "id": "s13",
@@ -194,7 +194,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s14",
@@ -203,7 +203,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s15",
@@ -212,7 +212,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s28",
@@ -221,7 +221,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s16",
@@ -230,7 +230,7 @@
    "role": "介護職員",
    "employment": "非常勤",
    "canNightShift": false,
-   "targetDays": 12
+   "targetDays": 13
   },
   {
    "id": "s17",
@@ -239,7 +239,7 @@
    "role": "看護職員",
    "employment": "常勤",
    "canNightShift": false,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s18",
@@ -248,7 +248,7 @@
    "role": "看護職員",
    "employment": "常勤",
    "canNightShift": false,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s19",
@@ -257,7 +257,7 @@
    "role": "看護職員",
    "employment": "非常勤",
    "canNightShift": false,
-   "targetDays": 12
+   "targetDays": 13
   },
   {
    "id": "s20",
@@ -266,7 +266,7 @@
    "role": "介護職員",
    "employment": "常勤",
    "canNightShift": true,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s21",
@@ -275,7 +275,7 @@
    "role": "管理栄養士",
    "employment": "常勤",
    "canNightShift": false,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s22",
@@ -284,7 +284,7 @@
    "role": "生活相談員",
    "employment": "常勤",
    "canNightShift": false,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s23",
@@ -293,7 +293,7 @@
    "role": "介護支援専門員",
    "employment": "常勤",
    "canNightShift": false,
-   "targetDays": 21
+   "targetDays": 19
   },
   {
    "id": "s24",
@@ -302,7 +302,7 @@
    "role": "機能訓練指導員",
    "employment": "非常勤",
    "canNightShift": false,
-   "targetDays": 12
+   "targetDays": 13
   }
  ],
  "requests": {
@@ -3974,5 +3974,6 @@
     10
    ]
   ]
- }
+ },
+ "pairs": []
 }

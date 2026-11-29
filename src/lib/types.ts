@@ -53,8 +53,11 @@ export interface Staff {
   isUnitLeader: boolean;
   /** 夜勤に入れるかどうか */
   canNightShift: boolean;
-  /** 1か月の勤務日数の目安 */
-  targetDays: number;
+  /**
+   * 週の勤務日数（非常勤の目安に使う。1〜6）。
+   * 1か月の勤務日数の目安は月ごとに計算する（calendar.ts の monthlyTarget）。常勤は「月の日数 − 公休数」
+   */
+  weeklyDays: number;
   /** 役職（例: ユニットリーダー、主任）。なければ空 */
   position?: string;
   /** 退職した人は true。今後の勤務表や希望の提出には出さない（前の月の記録は残す） */

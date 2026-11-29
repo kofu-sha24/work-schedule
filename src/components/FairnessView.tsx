@@ -22,6 +22,7 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
   const [error, setError] = useState<string | null>(null);
   const [windowMonths, setWindowMonths] = useFairnessWindow();
   const [past, setPast] = useState<MonthCells[] | null>(null);
+  const [daysOff, setDaysOff] = useState<number | null>(null);
 
   useEffect(() => {
     loadSchedule(period.key)
@@ -29,6 +30,7 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
         const draft = loadDraft(period.key);
         setFromDraft(draft !== null);
         setCells(draft ?? s.cells);
+        setDaysOff(s.daysOff);
       })
       .catch((e) => setError(`勤務表を読み込めませんでした: ${errorMessage(e)}`));
   }, [period.key]);
@@ -45,8 +47,8 @@ export default function FairnessView({ ctx }: { ctx: AdminContext }) {
   }, [period, windowMonths]);
 
   const summary = useMemo(
-    () => (cells && past ? computeFairnessOverMonths([...past, { period, cells }], staff, requests) : null),
-    [cells, past, staff, requests, period],
+    () => (cells && past ? computeFairnessOverMonths([...past, { period, cells, daysOff }], staff, requests) : null),
+    [cells, past, staff, requests, period, daysOff],
   );
 
   if (error) return <p className="rounded-lg bg-ng px-3 py-2 text-sm text-ng-ink">{error}</p>;

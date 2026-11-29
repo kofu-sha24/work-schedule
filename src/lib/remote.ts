@@ -1,5 +1,6 @@
 "use client";
 
+import { weeklyDaysFromMonthly } from "./calendar";
 import { makePeriod } from "./period";
 import { sanitizeRow, type PublishedShifts } from "./schedule-store";
 import { getSupabase } from "./supabase";
@@ -115,7 +116,8 @@ export async function fetchAdminData(period: string): Promise<{
     qualification: r.qualification as Qualification,
     isUnitLeader: r.is_unit_leader,
     canNightShift: r.can_night_shift,
-    targetDays: r.target_days,
+    // 週の勤務日数は後から足した列。まだなければ、前の「月の目安」から近い値を出す
+    weeklyDays: r.weekly_days ?? weeklyDaysFromMonthly(r.target_days),
     position: r.position ?? "",
     retired: Boolean(r.retired_at),
     accessToken: r.access_token,

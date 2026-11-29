@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { weeklyDaysFromMonthly } from "./calendar";
 import { demoFacility } from "./demo-data";
 import { getSupabase, isSupabaseEnabled } from "./supabase";
 import { QUALIFICATIONS, ROLES, type Staff, type StaffPair, type Unit } from "./types";
@@ -97,7 +98,7 @@ export function validateStaff(s: Staff, units: Unit[]): string | null {
   if (!ROLES.includes(s.role)) return "職種を選んでください";
   if (!QUALIFICATIONS.includes(s.qualification)) return "資格を選んでください";
   if (!["nurse", "float", "other"].includes(s.unitId) && !units.some((u) => u.id === s.unitId)) return "所属を選んでください";
-  if (!Number.isInteger(s.targetDays) || s.targetDays < 0 || s.targetDays > 31) return "勤務日数の目安は0〜31日で入れてください";
+  if (!Number.isInteger(s.weeklyDays) || s.weeklyDays < 1 || s.weeklyDays > 6) return "週の勤務日数は1〜6日で入れてください";
   if (s.canNightShift && s.role !== "介護職員") return "夜勤に入れるのは介護職員だけです（このアプリの決まり）";
   return null;
 }
@@ -109,8 +110,11 @@ export function validateUnit(u: Unit): string | null {
   return null;
 }
 
-function cleanStaff(s: Staff): Staff {
-  return { ...s, name: s.name.trim(), position: (s.position ?? "").trim(), retired: Boolean(s.retired) };
+function cleanStaff(s: Staff & { targetDays?: number }): Staff {
+  // 以前のデモ（月の目安 targetDays で保存したもの）も読めるようにする
+  const { targetDays, ...rest } = s;
+  const weeklyDays = Number.isFinite(rest.weeklyDays) ? rest.weeklyDays : weeklyDaysFromMonthly(targetDays);
+  return { ...rest, weeklyDays, name: s.name.trim(), position: (s.position ?? "").trim(), retired: Boolean(s.retired) };
 }
 
 function cleanUnit(u: Unit): Unit {
@@ -137,7 +141,7 @@ export async function saveStaff(input: Staff, units: Unit[]): Promise<Staff> {
     qualification: s.qualification,
     is_unit_leader: s.isUnitLeader,
     can_night_shift: s.canNightShift,
-    target_days: s.targetDays,
+    weekly_days: s.weeklyDays,
     position: s.position ?? "",
   };
   const { error } = input.id

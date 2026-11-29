@@ -12,7 +12,7 @@ describe("職員とユニットの入力チェック", () => {
   it("名前が空、所属が無い、目安が範囲外ならはじく", () => {
     expect(validateStaff({ ...base, name: " " }, units)).toMatch("名前");
     expect(validateStaff({ ...base, unitId: "nowhere" }, units)).toMatch("所属");
-    expect(validateStaff({ ...base, targetDays: 40 }, units)).toMatch("勤務日数");
+    expect(validateStaff({ ...base, weeklyDays: 7 }, units)).toMatch("週の勤務日数");
   });
   it("介護職員以外は夜勤に入れない", () => {
     expect(validateStaff({ ...base, role: "看護職員", canNightShift: true }, units)).toMatch("夜勤");

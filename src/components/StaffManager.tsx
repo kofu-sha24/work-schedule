@@ -42,7 +42,7 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
       qualification: "介護福祉士",
       isUnitLeader: false,
       canNightShift: true,
-      targetDays: 21,
+      weeklyDays: 5,
       position: "",
     });
   }
@@ -115,7 +115,7 @@ export default function StaffManager({ ctx }: { ctx: AdminContext }) {
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">{s.qualification}</td>
                       <td className="px-3 py-2">{s.canNightShift ? "入る" : <span className="text-muted">入らない</span>}</td>
-                      <td className="px-3 py-2 text-right">{s.targetDays}日</td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">{s.employment === "常勤" ? <span className="text-muted">公休から</span> : `週${s.weeklyDays}日`}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <button type="button" onClick={() => setEditing(s)} className="rounded-lg border border-line px-3 py-1 font-bold">
                           変更
@@ -277,17 +277,23 @@ function StaffForm({
             ))}
           </select>
         </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-bold">1か月の勤務日数の目安</span>
-          <input
-            type="number"
-            min={0}
-            max={31}
-            value={Number.isNaN(s.targetDays) ? "" : s.targetDays}
-            onChange={(e) => set("targetDays", e.target.value === "" ? NaN : Number(e.target.value))}
-            className={inputClass}
-          />
-        </label>
+        {s.employment === "常勤" ? (
+          <div className="space-y-1 text-sm">
+            <span className="font-bold">勤務日数の目安</span>
+            <p className="text-muted">常勤は「その月の日数 − 公休数」で、月ごとに決まります。公休数は勤務表の画面で月ごとに決めます。</p>
+          </div>
+        ) : (
+          <label className="space-y-1 text-sm">
+            <span className="font-bold">週の勤務日数</span>
+            <select value={s.weeklyDays} onChange={(e) => set("weeklyDays", Number(e.target.value))} className={inputClass}>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  週{n}日（30日の月で{Math.round((n * 30) / 7)}日・31日の月で{Math.round((n * 31) / 7)}日）
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="space-y-2 text-sm sm:col-span-2">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={s.canNightShift} disabled={s.role !== "介護職員"} onChange={(e) => set("canNightShift", e.target.checked)} className="h-4 w-4" />

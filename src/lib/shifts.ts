@@ -44,4 +44,6 @@ export interface Schedule {
   /** 職員に公開した内容と日時。公開していなければ null */
   publishedCells: ScheduleCells | null;
   publishedAt: string | null;
+  /** その月の公休数。決めていなければ null（土日祝の数を使う） */
+  daysOff: number | null;
 }

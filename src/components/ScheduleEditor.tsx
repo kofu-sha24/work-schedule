@@ -5,12 +5,13 @@ import AdminGate, { type AdminContext } from "@/components/AdminGate";
 import { requestLabels } from "@/components/request-labels";
 import ScrollFrame from "@/components/ScrollFrame";
 import { groupName, groupOrderOf } from "@/lib/demo-data";
-import { formatDateTime, weekdayLabel, weekdayOf } from "@/lib/period";
+import { formatDateTime, weekdayLabel, weekdayOf, type Period } from "@/lib/period";
 import { checkSchedule, countShift, coverageBySlot, defaultSettings, fullTimeEquivalent, workDays, type Issue } from "@/lib/rules";
 import { buildSampleSchedule, demoRotationOffsets } from "@/lib/sample-schedule";
 import { computeCarry } from "@/lib/fairness";
 import { loadFairnessWindow } from "@/lib/fairness-window";
-import { loadDraft, loadPastSchedules, loadSchedule, publishSchedule, saveSchedule, storeDraft } from "@/lib/schedule-store";
+import { loadDraft, loadPastSchedules, loadSchedule, publishSchedule, saveDaysOff, saveSchedule, storeDraft } from "@/lib/schedule-store";
+import { DAYS_OFF_RANGE, defaultDaysOff, japaneseHolidays, monthlyTarget, withMonthlyTargets } from "@/lib/calendar";
 import { shiftOrder, shiftTypes, type ScheduleCells, type ShiftCode } from "@/lib/shifts";
 import { errorMessage } from "@/lib/remote";
 import { requestAutoSchedule, type SolveResult } from "@/lib/solve-client";
@@ -47,7 +48,7 @@ function storeLocks(period: string, locks: Locks) {
  * 「自動で作る」を押すと、固定したマスを残して残りを自動作成（api/solve.py）で埋める。
  */
 export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
-  const { period, staff, units, requests, mode, pairs } = ctx;
+  const { period, units, requests, mode, pairs } = ctx;
   const settings = useMemo(() => defaultSettings(units), [units]);
   const [cells, setCells] = useState<ScheduleCells>({});
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -64,6 +65,10 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
   const [savedCells, setSavedCells] = useState<ScheduleCells>({});
   const [published, setPublished] = useState<{ cells: ScheduleCells; at: string } | null>(null);
   const [publishing, setPublishing] = useState(false);
+  /** その月の公休数（null＝土日祝の数） */
+  const [daysOff, setDaysOff] = useState<number | null>(null);
+  // 勤務日数の目安は月ごとに計算する（常勤＝月の日数−公休数、非常勤＝週の日数から）
+  const staff = useMemo(() => withMonthlyTargets(ctx.staff, period, daysOff), [ctx.staff, period, daysOff]);
 
   function setLocks(next: Locks) {
     setLocksState(next);
@@ -79,6 +84,7 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
         setLocksState(loadLocks(period.key));
         setSavedAt(s.updatedAt);
         setSavedCells(s.cells);
+        setDaysOff(s.daysOff);
         setPublished(s.publishedAt && s.publishedCells ? { cells: s.publishedCells, at: s.publishedAt } : null);
         // 保存していない下書きがあれば、そちらを開く
         const draft = loadDraft(period.key);
@@ -308,6 +314,8 @@ export default function ScheduleEditor({ ctx }: { ctx: AdminContext }) {
           手で入れたマスは固定され、「自動で作る」を押しても書き換わりません。
         </p>
       </div>
+
+      <DaysOffPanel period={period} daysOff={daysOff} onChange={setDaysOff} />
 
       <section className="grid gap-3 sm:grid-cols-4" aria-label="チェック結果のまとめ">
         <Stat label="必ず直すこと" value={`${errors.length}件`} tone={errors.length > 0 ? "ng" : "ok"} />
@@ -786,4 +794,75 @@ function Legend() {
 /** 管理者の確認を通ったあとに勤務表を出す（ページから呼ぶ入り口） */
 export function ScheduleScreen() {
   return <AdminGate>{(ctx) => <ScheduleEditor ctx={ctx} />}</AdminGate>;
+}
+
+/**
+ * その月の公休数。常勤の勤務日数の目安（月の日数 − 公休数）が決まる。
+ * 変えるとすぐ保存する（勤務表の保存とは別）。
+ */
+function DaysOffPanel({ period, daysOff, onChange }: { period: Period; daysOff: number | null; onChange: (n: number | null) => void }) {
+  const base = defaultDaysOff(period);
+  const holidays = japaneseHolidays(period.year, period.month);
+  const value = daysOff ?? base;
+  const [text, setText] = useState(String(value));
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setText(String(value)), [value]);
+
+  async function commit(next: number | null) {
+    const prev = daysOff;
+    onChange(next);
+    try {
+      await saveDaysOff(period.key, next);
+      setNote("保存しました");
+    } catch (e) {
+      onChange(prev);
+      setNote(`保存できませんでした: ${errorMessage(e)}`);
+    }
+  }
+
+  function submit() {
+    const n = Number(text);
+    if (text.trim() === "" || !Number.isInteger(n) || n < DAYS_OFF_RANGE[0] || n > DAYS_OFF_RANGE[1]) {
+      setNote(`公休数は${DAYS_OFF_RANGE[0]}〜${DAYS_OFF_RANGE[1]}日で入れてください`);
+      setText(String(value));
+      return;
+    }
+    if (n === value) return;
+    void commit(n === base ? null : n);
+  }
+
+  const partTimeExample = monthlyTarget({ employment: "非常勤", weeklyDays: 3 }, period, daysOff);
+  return (
+    <section aria-label="今月の公休数" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface p-3 text-sm">
+      <label className="flex items-center gap-2 font-bold">
+        今月の公休
+        <input
+          type="number"
+          inputMode="numeric"
+          min={DAYS_OFF_RANGE[0]}
+          max={DAYS_OFF_RANGE[1]}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={submit}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          className="w-16 rounded-lg border border-line bg-white px-2 py-1 text-right"
+        />
+        日
+      </label>
+      <span>
+        常勤の勤務日数の目安 <strong>{period.daysInMonth - value}日</strong>
+        <span className="text-muted">（{period.daysInMonth}日 − {value}日）</span>
+      </span>
+      <span className="text-muted">非常勤は週の勤務日数から（週3日なら{partTimeExample}日）</span>
+      <span className="w-full text-xs text-muted">
+        初めは土日と祝日の数（{base}日{holidays.length > 0 ? `、祝日 ${holidays.map((d) => `${period.month}/${d}`).join("・")}` : ""}）です。
+        {daysOff !== null && (
+          <button type="button" onClick={() => void commit(null)} className="ml-2 underline">
+            土日祝の数（{base}日）に戻す
+          </button>
+        )}
+        {note && <span className="ml-2" role="status">{note}</span>}
+      </span>
+    </section>
+  );
 }

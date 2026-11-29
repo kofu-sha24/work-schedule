@@ -1,3 +1,4 @@
+import { withMonthlyTargets, type PlannedStaff } from "./calendar";
 import type { Period } from "./period";
 import { weekdayOf } from "./period";
 import { shiftTypes, type ScheduleCells, type ShiftCode } from "./shifts";
@@ -44,7 +45,7 @@ export function isFairnessPeer(s: Staff) {
   return s.role === "介護職員" && s.employment === "常勤" && s.canNightShift;
 }
 
-export function computeFairness(cells: ScheduleCells, staff: Staff[], requests: Record<string, ShiftRequest>, period: Period): FairnessSummary {
+export function computeFairness(cells: ScheduleCells, staff: PlannedStaff[], requests: Record<string, ShiftRequest>, period: Period): FairnessSummary {
   const rows = staff.map((s): FairnessRow => {
     const row = cells[s.id] ?? {};
     let workDays = 0;
@@ -102,6 +103,8 @@ export function gapOf(value: number, average: number): "high" | "low" | null {
 export interface MonthCells {
   period: Period;
   cells: ScheduleCells;
+  /** その月の公休数（決めていなければ null＝土日祝の数） */
+  daysOff?: number | null;
 }
 
 /** まとめて見る月数の選択肢 */
@@ -119,14 +122,15 @@ export function computeFairnessOverMonths(
   requests: Record<string, ShiftRequest>,
 ): FairnessSummary {
   const last = months.length - 1;
-  const summaries = months.map((m, i) => computeFairness(m.cells, staff, i === last ? requests : {}, m.period));
+  // 勤務日数の目安は月ごとに違う（月の日数と公休数による）ので、月ごとに計算して足す
+  const summaries = months.map((m, i) => computeFairness(m.cells, withMonthlyTargets(staff, m.period, m.daysOff), i === last ? requests : {}, m.period));
   const rows = staff.map((s, idx): FairnessRow => {
     const per = summaries.map((sum) => sum.rows[idx]);
     const total = (key: "workDays" | "nights" | "weekends" | "early" | "late") => per.reduce((a, r) => a + r[key], 0);
     return {
       staffId: s.id,
       workDays: total("workDays"),
-      targetDays: s.targetDays * months.length,
+      targetDays: per.reduce((a, r) => a + r.targetDays, 0),
       nights: total("nights"),
       weekends: total("weekends"),
       early: total("early"),
@@ -177,7 +181,7 @@ export const CARRY_LIMIT = 2;
 export function computeCarry(past: MonthCells[], staff: Staff[]): Record<string, Carry> {
   const sums: Record<string, Carry> = {};
   past.forEach((m) => {
-    const summary = computeFairness(m.cells, staff, {}, m.period);
+    const summary = computeFairness(m.cells, withMonthlyTargets(staff, m.period, m.daysOff), {}, m.period);
     const present = summary.rows.filter((r) => r.isPeer && Object.keys(m.cells[r.staffId] ?? {}).length > 0);
     if (present.length < 2) return;
     const nightAvg = present.reduce((a, r) => a + r.nights, 0) / present.length;

@@ -478,3 +478,18 @@ create policy "admins update pairs" on public.staff_pairs
 drop policy if exists "admins delete pairs" on public.staff_pairs;
 create policy "admins delete pairs" on public.staff_pairs
   for delete to authenticated using (public.is_admin());
+
+-- ここから「月ごとの勤務日数の目安」（monthly-target.sql と同じ内容）
+
+alter table public.staff add column if not exists weekly_days integer;
+alter table public.staff drop constraint if exists staff_weekly_days_range;
+alter table public.staff add constraint staff_weekly_days_range check (weekly_days is null or weekly_days between 1 and 6);
+
+-- いま登録されている人は、これまでの「1か月の目安」から週の日数を出しておく（例: 12日 → 週3日、21日 → 週5日）
+update public.staff
+  set weekly_days = least(6, greatest(1, round(target_days * 7 / 30.0)))
+  where weekly_days is null;
+
+alter table public.schedules add column if not exists days_off integer;
+alter table public.schedules drop constraint if exists schedules_days_off_range;
+alter table public.schedules add constraint schedules_days_off_range check (days_off is null or days_off between 0 and 20);
