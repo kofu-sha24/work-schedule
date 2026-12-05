@@ -200,6 +200,12 @@ export default function Home() {
         <p className="text-sm leading-relaxed text-muted">
           勤務の種類やルールは施設ごとに異なるため、実際の導入では御施設の運用に合わせて作り込みます。勤務表づくりに限らず、介護・保育など人手とルールの多い現場の業務効率化（自動化・ツール開発）のご相談を承っています。
         </p>
+        <p className="border-t border-line pt-3 text-[15px]">
+          つくった人: 光風舎 小原由加 —{" "}
+          <a href="https://kofu-sha24.github.io/kofusha-portfolio/" className="font-bold text-accent underline">
+            ほかの作品とご相談はポートフォリオサイトへ
+          </a>
+        </p>
       </section>
 
       <p className="text-xs text-muted">施設・職員はすべて架空です。</p>
